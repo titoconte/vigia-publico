@@ -36,3 +36,7 @@ downloaded_files/
 # Streamlit secrets (credenciais confidenciais nunca comitadas no GitHub)
 .streamlit/secrets.toml
 
+# Logs locais de execucao dos subagentes agendados
+logs/
+
+
