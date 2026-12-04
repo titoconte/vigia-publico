@@ -3,6 +3,20 @@
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/).
 
+## [1.3.1] - 2026-12-04
+
+### 🏗️ Governança, Subagentes & Documentação
+- **`.agents/` e `scripts/`**: Implantação da Arquitetura Padrão de Subagentes (`subagent_orchestration.md`, `po-orchestrator`, `data-pipeline-engineer`, `streamlit-ui-engineer`, `civictech-research-radar`, `ux-ui-auditor` e `qa-auditor`), templates de relatórios em 2 camadas e agendamento semanal no Windows Task Scheduler (`VigiaPublico-CivicTech-Research-Radar` às quintas 10h00 e `VigiaPublico-UX-UI-Auditor` às sextas 10h00).
+- **`docs/plans/2026-12-04-plano-po-coleta-real-servidores-contratos-sc.md`**: Criação do plano *Contract-First* (status `AGUARDANDO APROVAÇÃO`) para substituir a amostra de referência das abas 6 e 7 pela coleta real via API CKAN do `dados.sc.gov.br` (`remuneracao-servidores` e `contratos`).
+- **`README.md`, `CHANGELOG.md` e Obsidian**: Atualização da documentação para refletir as 7 abas, login seguro e espelhamento completo no Segundo Cérebro (`Vigia-Publico\00-INDEX.md` + `00-MASTER-INDEX.md`).
+- **`tests/test_subagents_and_governance.py`**: Testes automatizados validando integridade dos subagentes, templates, scripts agendados, documentação das 7 abas e contrato do plano PO.
+
+## [1.3.0] - 2026-11-18
+
+### 🚀 Novas Funcionalidades
+- **`[dados_sc_loader.py]`, `[conflict_detector.py]` e `[contract_auditor.py]`**: Adição do módulo de carga de dados de SC (sócios QSA em `cnpj_socios`, servidores em `servidores_estaduais` e contratos em `contratos_estaduais`), motor de detecção de potenciais conflitos de interesses (Servidores × QSA) e auditor de conformidade contratual (Objeto do Contrato × CNAEs do fornecedor).
+- **`[app.py]`, `[main.py]` e `[schema.sql]`**: Inclusão das abas **6. Conflito de Interesses (Servidores vs. QSA)** e **7. Conformidade de Contratos (SIGEF)** no painel Streamlit, novas tabelas e índices SQLite e suporte na API FastAPI.
+
 ## [1.2.1] - 2026-11-13
 
 ### 🚀 Novas Funcionalidades
