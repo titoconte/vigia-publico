@@ -18,6 +18,7 @@ def test_regra_e_subagentes_obrigatorios_existem() -> None:
         ROOT_DIR / ".agents" / "skills" / "ux-ui-auditor" / "weekly_prompt.md",
         ROOT_DIR / ".agents" / "skills" / "data-pipeline-engineer" / "SKILL.md",
         ROOT_DIR / ".agents" / "skills" / "streamlit-ui-engineer" / "SKILL.md",
+        ROOT_DIR / ".agents" / "skills" / "devops-alerts-engineer" / "SKILL.md",
         ROOT_DIR / ".agents" / "skills" / "qa-auditor" / "SKILL.md",
     ]
     for arquivo in arquivos_obrigatorios:

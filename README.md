@@ -99,7 +99,7 @@ O painel abrirá em `http://localhost:8501` protegido por tela de autenticação
 7. **📄 7. Conformidade de Contratos (SIGEF)** (auditoria de aderência entre o objeto contratual no SIGEF e o CNAE principal/secundários oficiais do fornecedor)
 
 ### 6. Arquitetura de Subagentes e Agendamento Semanal
-O repositório segue a regra de orquestração em [`.agents/rules/subagent_orchestration.md`](.agents/rules/subagent_orchestration.md), com 6 subagentes especializados (`po-orchestrator`, `data-pipeline-engineer`, `streamlit-ui-engineer`, `civictech-research-radar`, `ux-ui-auditor` e `qa-auditor`) e duas rotinas semanais agendadas no Windows Task Scheduler via `agy.exe --print`:
+O repositório segue a regra de orquestração em [`.agents/rules/subagent_orchestration.md`](.agents/rules/subagent_orchestration.md), com 7 subagentes especializados (`po-orchestrator`, `data-pipeline-engineer`, `streamlit-ui-engineer`, `devops-alerts-engineer`, `civictech-research-radar`, `ux-ui-auditor` e `qa-auditor`) e duas rotinas semanais agendadas no Windows Task Scheduler via `agy.exe --print`:
 - `scripts/install_civictech_research_schedule.ps1` — Radar semanal Civic-Tech & Dados SC (quintas-feiras às 10h00).
 - `scripts/install_ux_ui_auditor_schedule.ps1` — Auditoria semanal UX/UI ao vivo (sextas-feiras às 10h00).
 - Toda documentação, planos PO e relatórios são espelhados no Segundo Cérebro (`Obsidian\Vigia-Publico\`).
