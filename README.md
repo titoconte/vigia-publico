@@ -85,18 +85,26 @@ uvicorn main:app --reload --port 8000
   - `GET /api/municipios/{codigo}` — Perfil do município (população, total recebido, per capita, emendas, alertas)
   - `POST /api/alertas/{id}/feedback` — Usuário marca alerta como `"útil"` ou `"falso positivo"`
 
-### 5. Iniciar o Frontend (Streamlit — 5 Páginas)
+### 5. Iniciar o Frontend (Streamlit — 7 Abas + Login Seguro)
 ```bash
 streamlit run app.py
 ```
-O painel abrirá em `http://localhost:8501` com as 5 páginas:
-1. **Painel de Alertas** (ordenado por pontuação, filtros, memória de cálculo e botões de feedback)
-2. **Explorador de Emendas** (filtros por autor, município, área e grupo de CNPJ — *CNPJs de Municípios* vs. *Outros CNPJs* —, métricas comparativas, gráficos por grupo e seção expansível de CNAEs principal e secundários)
-3. **Perfil do Parlamentar** (totais por fase orçamentária, separação entre CNPJs de Municípios e Outros CNPJs, seção expansível de CNAEs dos favorecidos e alertas associados)
-4. **Perfil do Município** (população IBGE, total recebido, valor *per capita*, separação de favorecidos e filtro direto na tabela de emendas destinadas ao município entre *CNPJs de Municípios* e *Outros CNPJs*, consulta expansível de CNAEs e alertas)
-5. **Regras e Metodologia** (documentação transparente dos critérios estatísticos e cadastrais de cada regra)
+O painel abrirá em `http://localhost:8501` protegido por tela de autenticação via cofre `st.secrets` / variáveis de ambiente (`auth.py`) e menu horizontal com **7 abas** em Dark Mode:
+1. **🚨 1. Central de Alertas** (ordenado por pontuação, filtros por tipo de autor/bancada/município/regra, memória de cálculo JSON e botões de feedback `"Útil"` / `"Falso Positivo"`)
+2. **📊 2. Explorador de Emendas** (filtros por autor, município, área e grupo de CNPJ — *CNPJs de Municípios* vs. *Outros CNPJs* —, métricas comparativas, gráficos por grupo e seção expansível de CNAEs principal e secundários)
+3. **🏛️ 3. Perfil do Parlamentar** (totais por fase orçamentária, separação entre CNPJs de Municípios e Outros CNPJs, gráfico por município/CPF-CNPJ, seção expansível de CNAEs dos favorecidos e alertas associados)
+4. **🏙️ 4. Perfil do Município** (população IBGE, macrorregião, total recebido, valor *per capita*, separação de favorecidos e filtro direto na tabela de emendas destinadas ao município entre *CNPJs de Municípios* e *Outros CNPJs*, consulta expansível de CNAEs e alertas)
+5. **🔍 5. Rastreabilidade & Fluxo de Recursos (TCE/SC)** (acompanhamento do ciclo orçamentário Empenhado → Liquidado → Pago com integração TCE/SC e e-Sfinge)
+6. **👥 6. Conflito de Interesses (Servidores vs. QSA)** (cruzamento de sócios de fornecedores beneficiários com a base de servidores estaduais de SC, com classificação de severidade e filtro por órgão)
+7. **📄 7. Conformidade de Contratos (SIGEF)** (auditoria de aderência entre o objeto contratual no SIGEF e o CNAE principal/secundários oficiais do fornecedor)
 
-### 6. Executar o Agendador Semanal e Bot do Telegram
+### 6. Arquitetura de Subagentes e Agendamento Semanal
+O repositório segue a regra de orquestração em [`.agents/rules/subagent_orchestration.md`](.agents/rules/subagent_orchestration.md), com 6 subagentes especializados (`po-orchestrator`, `data-pipeline-engineer`, `streamlit-ui-engineer`, `civictech-research-radar`, `ux-ui-auditor` e `qa-auditor`) e duas rotinas semanais agendadas no Windows Task Scheduler via `agy.exe --print`:
+- `scripts/install_civictech_research_schedule.ps1` — Radar semanal Civic-Tech & Dados SC (quintas-feiras às 10h00).
+- `scripts/install_ux_ui_auditor_schedule.ps1` — Auditoria semanal UX/UI ao vivo (sextas-feiras às 10h00).
+- Toda documentação, planos PO e relatórios são espelhados no Segundo Cérebro (`Obsidian\Vigia-Publico\`).
+
+### 7. Executar o Agendador Semanal de Alertas e Bot do Telegram
 ```bash
 # Gera o relatório HTML semanal (Top 10 alertas) imediatamente
 python scheduler.py
@@ -105,9 +113,9 @@ python scheduler.py
 python telegram_bot.py
 ```
 
-### 7. Executar os Testes Automatizados
+### 8. Executar os Testes Automatizados
 ```bash
-pytest -v
+python -m pytest -v
 ```
 
 ---
