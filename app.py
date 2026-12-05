@@ -1798,6 +1798,28 @@ def renderizar_pagina_fluxo_recursos(st: Any, dados: dict[str, pd.DataFrame]) ->
         st.info("Nenhuma emenda registrada para este município na base de dados.")
 
 
+def formatar_selo_procedencia_base(metadata: dict[str, Any] | None, nome_base: str) -> str:
+    """Formata um selo transparente indicando se a base exibida é oficial (CKAN dados.sc.gov.br) ou referência offline."""
+    meta = metadata or {}
+    origem = str(meta.get("origem") or "referencia")
+    competencia = str(meta.get("competencia") or "não informada")
+    recurso = str(meta.get("recurso_nome") or "")
+    total = int(meta.get("total_registros") or 0)
+    atualizado = str(meta.get("atualizado_em") or "")[:10]
+
+    if origem == "oficial_ckan":
+        detalhes_rec = f" (`{recurso}`)" if recurso else ""
+        detalhes_atu = f" | Sincronizado em `{atualizado}`" if atualizado else ""
+        return (
+            f"🟢 **Base Oficial CKAN SC ({nome_base})**{detalhes_rec} — "
+            f"Competência: `{competencia}` | Registros indexados: `{total:,}`{detalhes_atu}"
+        )
+    return (
+        f"🟡 **Base de Referência Local ({nome_base})** — "
+        f"Registros locais: `{total:,}` | Execute `python dados_sc_loader.py` com rede ativa para sincronizar o CKAN oficial."
+    )
+
+
 def renderizar_aba_conflito_interesses(st: Any, dados: dict[str, pd.DataFrame]) -> None:
     """Renderiza a Página 6: Conflito de Interesses (Servidores Públicos vs. QSA de Fornecedores)."""
     st.header("👥 Página 6 — Conflito de Interesses: Servidores Públicos vs. Fornecedores (QSA)")
@@ -1814,6 +1836,7 @@ def renderizar_aba_conflito_interesses(st: Any, dados: dict[str, pd.DataFrame]) 
     )
 
     df_conflitos_relatorio = detectar_conflitos_servidores()
+    st.caption(formatar_selo_procedencia_base(df_conflitos_relatorio.get("metadata_coleta"), "Servidores Ativos SC"))
     df_conflitos = df_conflitos_relatorio.get("conflitos", pd.DataFrame())
 
     if df_conflitos is None or df_conflitos.empty:
@@ -1883,9 +1906,11 @@ def renderizar_aba_conflito_interesses(st: Any, dados: dict[str, pd.DataFrame]) 
     cols_presentes = [c for c in cols_exibicao if c in df_filtrado.columns]
     st.dataframe(df_filtrado[cols_presentes], use_container_width=True, hide_index=True)
 
-    # Detalhamento expansível de cada caso
+    # Detalhamento expansível de cada caso (limitado ao Top 50 para fluidez do painel)
     st.markdown("##### 🔎 Detalhamento dos Casos de Maior Atenção")
-    for _, caso in df_filtrado.iterrows():
+    if len(df_filtrado) > 50:
+        st.caption(f"Exibindo os 50 primeiros registros de {len(df_filtrado)} localizados. Utilize os filtros acima para refinar.")
+    for _, caso in df_filtrado.head(50).iterrows():
         icone = "🔴" if caso.get("severidade") == "alta" else "🟡"
         titulo = (
             f"{icone} {caso.get('servidor_nome')} — Sócio de {caso.get('fornecedor_nome')} "
@@ -1895,13 +1920,14 @@ def renderizar_aba_conflito_interesses(st: Any, dados: dict[str, pd.DataFrame]) 
             c_s1, c_s2 = st.columns(2)
             with c_s1:
                 st.markdown("###### 🏛️ Vínculo no Serviço Público Estadual (SC)")
-                st.write(f"**Servidor:** `{caso.get('servidor_nome')}` (Matrícula: `{caso.get('matricula', 'N/D')}`)")
+                cpf_label = caso.get("cpf_mascarado") or caso.get("matricula") or "N/D"
+                st.write(f"**Servidor:** `{caso.get('servidor_nome')}` (CPF Mascarado: `{cpf_label}`)")
                 st.write(f"**Cargo / Função:** {caso.get('cargo', 'Não informado')}")
                 st.write(f"**Órgão de Lotação:** {caso.get('orgao', 'Não informado')}")
                 rem = float(caso.get("remuneracao_bruta", 0.0))
                 st.write(f"**Remuneração Bruta:** R$ {rem:,.2f}")
                 st.markdown(
-                    f"🔗 [Consultar no Portal da Transparência de SC](https://www.transparencia.sc.gov.br/remuneracao-dos-servidores)"
+                    "🔗 [Consultar no Portal da Transparência de SC](https://www.transparencia.sc.gov.br/remuneracao-servidores)"
                 )
 
             with c_s2:
@@ -1940,6 +1966,7 @@ def renderizar_aba_conformidade_contratos(st: Any, dados: dict[str, pd.DataFrame
     )
 
     df_contratos_relatorio = auditar_contratos_emendas()
+    st.caption(formatar_selo_procedencia_base(df_contratos_relatorio.get("metadata_coleta"), "Contratos SIGEF SC"))
     df_contratos = df_contratos_relatorio.get("contratos", pd.DataFrame())
 
     if df_contratos is None or df_contratos.empty:
@@ -1965,7 +1992,7 @@ def renderizar_aba_conformidade_contratos(st: Any, dados: dict[str, pd.DataFrame
     with c_f1:
         filtro_status = st.selectbox(
             "Filtrar por Status de Conformidade",
-            ["Todos", "🔴 Inconsistente / Desvio Potencial", "🟢 Aderente"],
+            ["Todos", "🔴 Inconsistente / Desvio Potencial", "🟡 Requer Verificação / Genérico", "🟢 Aderente"],
             key="filtro_contratos_status",
         )
     with c_f2:
@@ -1977,6 +2004,8 @@ def renderizar_aba_conformidade_contratos(st: Any, dados: dict[str, pd.DataFrame
     df_filtrado = df_contratos.copy()
     if filtro_status == "🔴 Inconsistente / Desvio Potencial":
         df_filtrado = df_filtrado[df_filtrado["status_conformidade"] == "inconsistente"]
+    elif filtro_status == "🟡 Requer Verificação / Genérico":
+        df_filtrado = df_filtrado[df_filtrado["status_conformidade"] == "revisar"]
     elif filtro_status == "🟢 Aderente":
         df_filtrado = df_filtrado[df_filtrado["status_conformidade"] == "aderente"]
 
@@ -2007,11 +2036,15 @@ def renderizar_aba_conformidade_contratos(st: Any, dados: dict[str, pd.DataFrame
     cols_presentes = [c for c in cols_exibicao if c in df_filtrado.columns]
     st.dataframe(df_filtrado[cols_presentes], use_container_width=True, hide_index=True)
 
-    # Expansores de detalhes
+    # Expansores de detalhes (limitado ao Top 50 para preservar velocidade de renderização)
     st.markdown("##### 🔎 Detalhamento da Análise Semântica dos Contratos")
-    for _, row in df_filtrado.iterrows():
-        inconsistente = row.get("status_conformidade") == "inconsistente"
-        icone = "🔴" if inconsistente else "🟢"
+    if len(df_filtrado) > 50:
+        st.caption(f"Exibindo os 50 primeiros contratos de {len(df_filtrado)} localizados. Utilize os filtros acima para refinar.")
+    for _, row in df_filtrado.head(50).iterrows():
+        status_item = row.get("status_conformidade")
+        inconsistente = status_item == "inconsistente"
+        revisar = status_item == "revisar"
+        icone = "🔴" if inconsistente else ("🟡" if revisar else "🟢")
         titulo = (
             f"{icone} Contrato {row.get('numero_contrato')} ({row.get('sistema_origem', 'SIGEF')}) "
             f"— {row.get('municipio')} | Emenda: {row.get('id_emenda')} ({row.get('emenda_area')})"
@@ -2042,6 +2075,11 @@ def renderizar_aba_conformidade_contratos(st: Any, dados: dict[str, pd.DataFrame
                 st.error(
                     f"**Inconsistência Temática Detectada:** {row.get('justificativa_auditoria')} "
                     f"Termos que indicam divergência em relação à área `{row.get('emenda_area')}`: {termos}."
+                )
+            elif revisar:
+                st.warning(
+                    f"**Requer Verificação Documental:** {row.get('justificativa_auditoria')} "
+                    f"Recomenda-se conferir o termo de referência integral do contrato."
                 )
             else:
                 st.success(

@@ -52,6 +52,9 @@ def test_detectar_conflitos_servidores(tmp_path: Path) -> None:
     assert "resumo" in resultado
     assert "casos_detalhados" in resultado
     assert "df_agrupado" in resultado
+    assert "conflitos" in resultado
+    assert "metadata_coleta" in resultado
+    assert resultado["metadata_coleta"].get("origem") in ("referencia", "oficial_ckan")
 
     # Se houver cruzamentos identificados
     if resultado["resumo"]["total_casos"] > 0:
@@ -61,3 +64,5 @@ def test_detectar_conflitos_servidores(tmp_path: Path) -> None:
         assert "severidade" in caso
         assert caso["severidade"] in ("vermelho", "amarelo")
         assert "emendas_relacionadas" in caso
+        assert not resultado["conflitos"].empty
+        assert "aviso_homonimo" in resultado["conflitos"].columns

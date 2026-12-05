@@ -19,10 +19,10 @@ import unicodedata
 import pandas as pd
 import streamlit as st
 
-from dados_sc_loader import carregar_dados_abertos_sc
+from dados_sc_loader import carregar_dados_abertos_sc, obter_metadata_coleta_dados_sc
 from database import conectar_banco, inicializar_schema, resolver_caminho_sqlite
 
-URL_CONTRATOS_SIGEF_SC = "https://dados.sc.gov.br/dataset/contratos-sigef"
+URL_CONTRATOS_SIGEF_SC = "https://dados.sc.gov.br/dataset/contratos"
 
 # Dicionário de termos setoriais obrigatórios / esperados por área
 PALAVRAS_CHAVE_AREA: dict[str, list[str]] = {
@@ -92,6 +92,7 @@ def avaliar_aderencia_objeto_area(objeto_contrato: str, area_emenda: str) -> dic
                 "tag": "🔴 Inconsistência Temática Manifesta",
                 "descricao": f"Objeto menciona '{tp}' em emenda destinada para '{area_nome}'.",
                 "score_aderencia": 10.0,
+                "termos_discrepantes": [tp],
             }
 
     # 2. Verifica palavras-chave esperadas para a área
@@ -104,6 +105,7 @@ def avaliar_aderencia_objeto_area(objeto_contrato: str, area_emenda: str) -> dic
             "tag": "🟢 Objeto Conforme e Alinhado",
             "descricao": f"Objeto condizente com a área '{area_nome}' (termos: {', '.join(termos_encontrados[:3])}).",
             "score_aderencia": 90.0,
+            "termos_discrepantes": [],
         }
 
     # 3. Se o objeto for muito curto ou vago
@@ -113,6 +115,7 @@ def avaliar_aderencia_objeto_area(objeto_contrato: str, area_emenda: str) -> dic
             "tag": "🟡 Objeto Genérico / Requer Verificação",
             "descricao": "Objeto do contrato sucinto ou genérico sem especificação técnica da destinação da verba.",
             "score_aderencia": 45.0,
+            "termos_discrepantes": [],
         }
 
     return {
@@ -120,6 +123,7 @@ def avaliar_aderencia_objeto_area(objeto_contrato: str, area_emenda: str) -> dic
         "tag": "🟡 Termos Específicos Não Localizados",
         "descricao": f"Não foram encontradas palavras-chave típicas de '{area_nome}' no extrato público do contrato.",
         "score_aderencia": 50.0,
+        "termos_discrepantes": [],
     }
 
 
@@ -163,6 +167,8 @@ def _auditar_contratos_emendas_cached(caminho_str: str, mtime: float) -> dict[st
         """
         df_cruzado = pd.read_sql_query(query, conn)
 
+    metadata_cont = obter_metadata_coleta_dados_sc(caminho).get("contratos_estaduais", {})
+
     if df_cruzado.empty:
         return {
             "resumo": {
@@ -176,6 +182,13 @@ def _auditar_contratos_emendas_cached(caminho_str: str, mtime: float) -> dict[st
             },
             "auditorias": [],
             "df_agrupado": pd.DataFrame(),
+            "contratos": pd.DataFrame(),
+            "total_contratos": 0,
+            "inconsistentes": 0,
+            "genericos": 0,
+            "aderentes": 0,
+            "valor_total_contratos": 0.0,
+            "metadata_coleta": metadata_cont,
         }
 
     auditorias: list[dict[str, Any]] = []
@@ -220,6 +233,7 @@ def _auditar_contratos_emendas_cached(caminho_str: str, mtime: float) -> dict[st
             "status_conformidade": avaliacao["status"],
             "tag_conformidade": avaliacao["tag"],
             "descricao_conformidade": avaliacao["descricao"],
+            "termos_discrepantes": avaliacao.get("termos_discrepantes", []),
             "nota_financeira": nota_financeira,
             "fonte_url": str(row.get("contrato_fonte_url") or URL_CONTRATOS_SIGEF_SC),
         })
@@ -248,6 +262,32 @@ def _auditar_contratos_emendas_cached(caminho_str: str, mtime: float) -> dict[st
         for a in auditorias
     ])
 
+    mapa_status_ui = {"vermelho": "inconsistente", "amarelo": "revisar", "verde": "aderente"}
+    df_contratos_ui = pd.DataFrame([
+        {
+            "numero_contrato": a["numero_contrato"],
+            "sistema_origem": "SIGEF",
+            "orgao_contratante": a["orgao_contratante"],
+            "municipio": a["emenda_municipio"] or a["municipio"],
+            "emenda_area": a["emenda_area"],
+            "fornecedor_nome": a["fornecedor_nome"],
+            "fornecedor_cnpj": a["fornecedor_cnpj"],
+            "valor_contrato": a["valor_contrato"],
+            "emenda_valor": a["emenda_valor"],
+            "id_emenda": a["id_emenda"],
+            "parlamentar": a["parlamentar"],
+            "data_inicio": a["data_assinatura"],
+            "data_fim": a["situacao"],
+            "objeto": a["objeto_contrato"],
+            "status_conformidade": mapa_status_ui.get(a["status_conformidade"], "revisar"),
+            "justificativa_auditoria": a["descricao_conformidade"],
+            "termos_discrepantes": a.get("termos_discrepantes", []),
+            "fonte_url": a["fonte_url"],
+        }
+        for a in auditorias
+    ])
+    valor_total_contratos = sum(a["valor_contrato"] for a in auditorias)
+
     return {
         "resumo": {
             "total_cruzamentos": len(auditorias),
@@ -256,10 +296,17 @@ def _auditar_contratos_emendas_cached(caminho_str: str, mtime: float) -> dict[st
             "inconsistencias_tematicas": total_inconsistencias,
             "conformes": total_conformes,
             "genericos": total_genericos,
-            "valor_total_contratos": sum(a["valor_contrato"] for a in auditorias),
+            "valor_total_contratos": valor_total_contratos,
         },
         "auditorias": auditorias,
         "df_agrupado": df_tabela,
+        "contratos": df_contratos_ui,
+        "total_contratos": len(auditorias),
+        "inconsistentes": total_inconsistencias,
+        "genericos": total_genericos,
+        "aderentes": total_conformes,
+        "valor_total_contratos": valor_total_contratos,
+        "metadata_coleta": metadata_cont,
     }
 
 

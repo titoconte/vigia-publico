@@ -147,6 +147,16 @@ CREATE TABLE IF NOT EXISTS contratos_estaduais (
     fonte_url TEXT
 );
 
+CREATE TABLE IF NOT EXISTS metadata_coleta (
+    dataset TEXT PRIMARY KEY,
+    origem TEXT NOT NULL,
+    recurso_nome TEXT,
+    competencia TEXT,
+    fonte_url TEXT,
+    total_registros INTEGER DEFAULT 0,
+    atualizado_em TEXT NOT NULL
+);
+
 -- Índices obrigatórios nos campos de busca (parlamentar, município, CNPJ e pontuação)
 CREATE INDEX IF NOT EXISTS idx_emendas_parlamentar ON emendas_clean (parlamentar);
 CREATE INDEX IF NOT EXISTS idx_emendas_municipio ON emendas_clean (municipio_normalizado);
