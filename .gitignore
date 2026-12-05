@@ -39,4 +39,8 @@ downloaded_files/
 # Logs locais de execucao dos subagentes agendados
 logs/
 
+# CSV bruto grande de servidores ativos SC (baixado dinamicamente via CKAN em dados_sc_loader.py)
+data/raw/servidores_sc.csv
+
+
 

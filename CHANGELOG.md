@@ -3,6 +3,17 @@
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/).
 
+## [1.4.0] - 2026-12-04
+
+### 🚀 Novas Funcionalidades
+- **`[dados_sc_loader.py]` e `[schema.sql]`**: Implementada coleta real via API CKAN oficial do Portal de Dados Abertos de Santa Catarina (`dados.sc.gov.br`), descobrindo dinamicamente os CSVs mais recentes de **`remuneracao-servidores`** (`Servidores-Ativos-2026-10.csv` — **119.112 servidores ativos**) e **`contratos`** (`contratos.csv` — **820 contratos SIGEF** de fornecedores de emendas), com parser pt-BR, mascaramento obrigatório LGPD de CPF (`0` CPFs crus) e tabela `metadata_coleta`.
+- **`[app.py]`**: Exibição de selo transparente de procedência oficial (`🟢 Base Oficial CKAN SC` vs `🟡 Base de Referência Local`) com competência e contagem nas Abas 6 e 7, exibição de `CPF Mascarado`, filtro `"🟡 Requer Verificação / Genérico"` na Aba 7 e paginação visual Top 50 nos expanders.
+- **`[scheduler.py]`**: Integração da atualização de Servidores SC e Contratos SIGEF no ciclo semanal automático.
+- **`.agents/skills/devops-alerts-engineer/SKILL.md`**: Adição do 7º subagente especialista cobrindo Deploy (Docker/Railway/Render), CI/CD, `scheduler.py`, `telegram_bot.py` e higiene de segredos.
+
+### 🐛 Correções de Bugs
+- **`[conflict_detector.py]` e `[contract_auditor.py]`**: Corrigido desalinhamento de contrato entre os motores analíticos e a interface Streamlit (`app.py`), passando a expor os DataFrames `"conflitos"` e `"contratos"` além das chaves originais (`resumo`, `casos_detalhados`/`auditorias`, `df_agrupado`) e `"metadata_coleta"` — habilitando os **36 cruzamentos reais** na Aba 6 e **820 contratos / 5.567 cruzamentos** na Aba 7.
+
 ## [1.3.1] - 2026-12-04
 
 ### 🏗️ Governança, Subagentes & Documentação

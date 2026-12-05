@@ -80,12 +80,12 @@ def test_readme_e_changelog_refletem_sete_abas_e_subagentes() -> None:
     assert "[1.3.0]" in changelog
 
 
-def test_plano_po_coleta_real_sc_aguardando_aprovacao() -> None:
-    """Verifica que o plano PO US-022 foi criado com status AGUARDANDO APROVAÇÃO e mapa de subagentes."""
+def test_plano_po_coleta_real_sc_documentado() -> None:
+    """Verifica que o plano PO US-022 existe e mantém o contrato CKAN e o mapa de subagentes."""
     plano = ROOT_DIR / "docs" / "plans" / "2026-12-04-plano-po-coleta-real-servidores-contratos-sc.md"
     assert plano.exists(), "Plano PO da coleta real SC não encontrado."
     conteudo = plano.read_text(encoding="utf-8")
-    assert "AGUARDANDO APROVAÇÃO" in conteudo
+    assert ("AGUARDANDO APROVAÇÃO" in conteudo) or ("CONCLUÍDO" in conteudo)
     assert "remuneracao-servidores" in conteudo
     assert "contratos" in conteudo
     assert "data-pipeline-engineer" in conteudo

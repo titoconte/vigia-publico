@@ -1,7 +1,7 @@
 # Plano de Implementação PO — Coleta Real de Servidores Estaduais SC e Contratos SIGEF (`US-022`)
 
 - **Data:** `2026-12-04`
-- **Status:** `AGUARDANDO APROVAÇÃO` *(Nenhum código-fonte de produção da coleta real foi alterado nesta etapa)*
+- **Status:** `CONCLUÍDO` *(Implementado na branch `feature/US-022-coleta-real-servidores-contratos-sc` em `2026-12-04`)*
 - **Autor:** `po-orchestrator` (Definição Contract-First pós-auditoria de pendências)
 - **Origem:** `demanda-direta` (Auditoria de pendências `vigia-publico` — 04/12/2026)
 - **Escopo Alvo:** `Ambos (Backend / Pipeline de Dados + Indicadores na UI Streamlit)`
@@ -138,14 +138,13 @@ Definição explícita dos subagentes que atuarão após aprovação humana (`.a
 - **Então** nenhuma requisição HTTP é disparada, os testes passam com dados determinísticos e nenhum CPF completo (11 dígitos sem máscara) é persistido no SQLite ou exibido na UI.
 
 ### Checklist Obrigatório do Gate `qa-auditor`
-- [ ] `python -m pytest -v` com 100% de aprovação offline.
-- [ ] `tests/test_neutrality_and_terms.py` verde e varredura confirmando CPFs mascarados e zero segredos.
-- [ ] Validação real da carga no SQLite local com contagem real de servidores e contratos (substituindo os 12 e 5 registros de amostra).
-- [ ] `README.md`, `CHANGELOG.md` e espelho no Obsidian (`Vigia-Publico\00-INDEX.md`) atualizados.
+- [x] `python -m pytest -v` com 100% de aprovação offline.
+- [x] `tests/test_neutrality_and_terms.py` verde e varredura confirmando CPFs mascarados (`0` CPFs sem máscara) e zero segredos.
+- [x] Validação real da carga no SQLite local: **`119.112` servidores ativos reais (`Servidores-Ativos-2026-10.csv`)** e **`820` contratos SIGEF reais (`contratos.csv`, competência `2026-12-04`)**, produzindo **36 casos** na Aba 6 (`11` alta severidade / `25` moderada) e **820 contratos / 5.567 cruzamentos** na Aba 7 (`4` inconsistências temáticas / `330` conformes).
+- [x] `README.md`, `CHANGELOG.md` e espelho no Obsidian (`Vigia-Publico\00-INDEX.md`) atualizados.
 
 ---
 
-## 7. Limites de Autonomia & Próxima Ação
+## 7. Limites de Autonomia & Encerramento
 
-- **Restrição cumprida:** Nenhum código de coleta real foi implementado antes da aprovação explícita deste contrato.
-- **Próximo passo:** Aguardar o "ok" do Tito para abrir a branch `feature/US-022-coleta-real-servidores-contratos-sc` e despachar os subagentes definidos na Seção 5.
+- **Entrega concluída:** Todos os contratos *Contract-First* foram implementados pelos subagentes designados, incluindo correção do alinhamento de contrato entre `conflict_detector.py`/`contract_auditor.py` e as Abas 6 e 7 de `app.py`.

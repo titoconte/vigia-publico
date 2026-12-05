@@ -70,6 +70,9 @@ python etl.py
 
 # 4. Executa as 7 regras do motor de anomalias e popula a tabela de alertas
 python anomalies.py
+
+# 5. Baixa e indexa os datasets oficiais CKAN SC (Servidores Ativos e Contratos SIGEF)
+python dados_sc_loader.py
 ```
 
 ### 4. Iniciar a API FastAPI (Backend + Swagger)
