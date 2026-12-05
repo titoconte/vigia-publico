@@ -936,6 +936,7 @@ class _FakeStreamlitRenderer:
 
     def __init__(self):
         self.headers = []
+        self.captions = []
         self.warnings = []
         self.dataframes = []
         self.metrics = []
@@ -944,8 +945,8 @@ class _FakeStreamlitRenderer:
     def header(self, text: str):
         self.headers.append(text)
 
-    def caption(self, *args, **kwargs):
-        pass
+    def caption(self, text: str = "", *args, **kwargs):
+        self.captions.append(str(text))
 
     def warning(self, text: str):
         self.warnings.append(text)
@@ -1070,6 +1071,33 @@ def test_renderizar_aba_conformidade_contratos(monkeypatch) -> None:
     assert any("Conformidade de Contratos" in h for h in st_mock.headers)
     assert len(st_mock.metrics) == 4
     assert len(st_mock.dataframes) == 1
+
+
+def test_formatar_selo_procedencia_base_oficial_e_referencia() -> None:
+    """Valida a formatação do selo transparente de procedência oficial CKAN vs referência offline."""
+    from app import formatar_selo_procedencia_base
+
+    selo_oficial = formatar_selo_procedencia_base(
+        {
+            "origem": "oficial_ckan",
+            "recurso_nome": "Servidores-Ativos-2026-10.csv",
+            "competencia": "2026-10",
+            "total_registros": 85420,
+            "atualizado_em": "2026-12-04T22:00:00Z",
+        },
+        "Servidores Ativos SC",
+    )
+    assert "Base Oficial CKAN SC" in selo_oficial
+    assert "2026-10" in selo_oficial
+    assert "85,420" in selo_oficial
+
+    selo_ref = formatar_selo_procedencia_base(
+        {"origem": "referencia", "total_registros": 12},
+        "Servidores Ativos SC",
+    )
+    assert "Base de Referência Local" in selo_ref
+    assert "dados_sc_loader.py" in selo_ref
+
 
 
 
