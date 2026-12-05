@@ -17,11 +17,15 @@ from typing import Any
 import pandas as pd
 import streamlit as st
 
-from dados_sc_loader import carregar_dados_abertos_sc, normalizar_nome_busca
+from dados_sc_loader import (
+    carregar_dados_abertos_sc,
+    normalizar_nome_busca,
+    obter_metadata_coleta_dados_sc,
+)
 from database import conectar_banco, inicializar_schema, resolver_caminho_sqlite
 
-URL_TRANSPARENCIA_SERVIDORES_SC = "https://dados.sc.gov.br/dataset/remuneracao-servidores-do-executivo"
-URL_PORTAL_TRANSPARENCIA_SC = "https://www.transparencia.sc.gov.br/servidores"
+URL_TRANSPARENCIA_SERVIDORES_SC = "https://dados.sc.gov.br/dataset/remuneracao-servidores"
+URL_PORTAL_TRANSPARENCIA_SC = "https://www.transparencia.sc.gov.br/remuneracao-servidores"
 
 # Mapeamento semântico entre órgãos do Estado de SC e áreas temáticas de emendas
 MAPA_ORGAO_AREA: dict[str, list[str]] = {
@@ -102,6 +106,8 @@ def _detectar_conflitos_servidores_cached(caminho_str: str, mtime: float) -> dic
         """
         df_bruto = pd.read_sql_query(query, conn)
 
+    metadata_serv = obter_metadata_coleta_dados_sc(caminho).get("servidores_estaduais", {})
+
     if df_bruto.empty:
         return {
             "resumo": {
@@ -114,6 +120,11 @@ def _detectar_conflitos_servidores_cached(caminho_str: str, mtime: float) -> dic
             },
             "casos_detalhados": [],
             "df_agrupado": pd.DataFrame(),
+            "conflitos": pd.DataFrame(),
+            "total_conflitos": 0,
+            "alta_severidade": 0,
+            "moderada_severidade": 0,
+            "metadata_coleta": metadata_serv,
         }
 
     casos_detalhados: list[dict[str, Any]] = []
@@ -193,6 +204,33 @@ def _detectar_conflitos_servidores_cached(caminho_str: str, mtime: float) -> dic
         for c in casos_detalhados
     ])
 
+    # DataFrame normalizado para a Aba 6 do Streamlit (com aviso explícito de verificação de homônimos)
+    registros_conflitos_ui: list[dict[str, Any]] = []
+    for c in casos_detalhados:
+        emenda_ref = c["emendas_relacionadas"][0] if c["emendas_relacionadas"] else {}
+        sev_ui = "alta" if c["severidade"] == "vermelho" else "moderada"
+        registros_conflitos_ui.append({
+            "servidor_nome": c["servidor_nome"],
+            "cpf_mascarado": c["servidor_cpf"],
+            "cargo": c["servidor_cargo"],
+            "orgao": c["servidor_orgao"],
+            "municipio_servidor": c["servidor_municipio"],
+            "remuneracao_bruta": c["servidor_salario"],
+            "fornecedor_nome": c["fornecedor_nome"],
+            "fornecedor_cnpj": c["fornecedor_cnpj"],
+            "qualificacao_socio": c["socio_qualificacao"],
+            "id_emenda": str(emenda_ref.get("id_emenda", "")),
+            "parlamentar": str(emenda_ref.get("parlamentar", "")),
+            "municipio": str(emenda_ref.get("emenda_municipio", c["servidor_municipio"])),
+            "emenda_area": c["areas_emendas"],
+            "emenda_valor": c["valor_total_emendas"],
+            "quantidade_emendas": c["quantidade_emendas"],
+            "severidade": sev_ui,
+            "motivo": c["descricao_conflito"],
+            "aviso_homonimo": "Cruzamento nominal com CPF mascarado na fonte oficial — confirmar identidade documentalmente.",
+        })
+    df_conflitos_ui = pd.DataFrame(registros_conflitos_ui)
+
     return {
         "resumo": {
             "total_casos": len(casos_detalhados),
@@ -204,6 +242,11 @@ def _detectar_conflitos_servidores_cached(caminho_str: str, mtime: float) -> dic
         },
         "casos_detalhados": casos_detalhados,
         "df_agrupado": df_tabela,
+        "conflitos": df_conflitos_ui,
+        "total_conflitos": len(casos_detalhados),
+        "alta_severidade": total_vermelhos,
+        "moderada_severidade": total_amarelos,
+        "metadata_coleta": metadata_serv,
     }
 
 

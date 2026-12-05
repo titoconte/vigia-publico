@@ -15,6 +15,7 @@ import pandas as pd
 
 from anomalies import executar_motor_anomalias
 from collect_tce import DEFAULT_RAW_DIR, executar_coleta_completa
+from dados_sc_loader import carregar_dados_abertos_sc
 from database import DEFAULT_DB_PATH
 from enrich_cnpj import DEFAULT_ENRICHED_DIR, enriquecer_lote_cnpjs
 from etl import DEFAULT_CLEAN_DIR, executar_etl
@@ -130,6 +131,13 @@ def executar_ciclo_semanal(
         usar_rede=usar_rede,
     )
     alertas = executar_motor_anomalias(db_path=db_path)
+    dados_abertos_sc = carregar_dados_abertos_sc(
+        db_path=db_path,
+        csv_servidores=Path(raw_dir) / "servidores_sc.csv",
+        csv_contratos=Path(raw_dir) / "contratos_sc.csv",
+        enriched_dir=enriched_dir,
+        usar_rede=usar_rede,
+    )
 
     top_10 = alertas[:10]
     html_relatorio = gerar_relatorio_html_top10(top_10)
@@ -149,6 +157,7 @@ def executar_ciclo_semanal(
         "top_10_alertas": top_10,
         "relatorio_html_path": str(caminho_html),
         "email_enviado": email_enviado,
+        "dados_abertos_sc": dados_abertos_sc,
     }
 
 

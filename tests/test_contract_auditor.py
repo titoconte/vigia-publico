@@ -69,6 +69,9 @@ def test_auditar_contratos_emendas(tmp_path: Path) -> None:
     assert "resumo" in resultado
     assert "auditorias" in resultado
     assert "df_agrupado" in resultado
+    assert "contratos" in resultado
+    assert "metadata_coleta" in resultado
+    assert resultado["metadata_coleta"].get("origem") in ("referencia", "oficial_ckan")
 
     if resultado["resumo"]["total_cruzamentos"] > 0:
         aud = resultado["auditorias"][0]
@@ -77,3 +80,5 @@ def test_auditar_contratos_emendas(tmp_path: Path) -> None:
         assert aud["status_conformidade"] in ("verde", "amarelo", "vermelho")
         assert "valor_contrato" in aud
         assert "objeto_contrato" in aud
+        assert not resultado["contratos"].empty
+        assert "justificativa_auditoria" in resultado["contratos"].columns
