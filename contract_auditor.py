@@ -20,7 +20,14 @@ import pandas as pd
 import streamlit as st
 
 from dados_sc_loader import carregar_dados_abertos_sc, obter_metadata_coleta_dados_sc
-from database import conectar_banco, inicializar_schema, resolver_caminho_sqlite
+from database import (
+    conectar_banco,
+    garantir_tabela_contratos_pncp,
+    inicializar_schema,
+    obter_metadata_coleta,
+    resolver_caminho_sqlite,
+)
+from pncp_contratos_loader import DATASET_CONTRATOS_PNCP, PNCP_SWAGGER_URL
 
 URL_CONTRATOS_SIGEF_SC = "https://dados.sc.gov.br/dataset/contratos"
 
@@ -133,16 +140,18 @@ def _auditar_contratos_emendas_cached(caminho_str: str, mtime: float) -> dict[st
     caminho = Path(caminho_str)
 
     inicializar_schema(caminho)
+    garantir_tabela_contratos_pncp(caminho)
     with conectar_banco(caminho) as conn:
         cont_contratos = conn.execute("SELECT COUNT(*) FROM contratos_estaduais").fetchone()[0]
         if cont_contratos == 0:
             carregar_dados_abertos_sc(caminho)
 
-        # Cruza contratos com emendas pelo CNPJ do fornecedor contratado
+        # Cruza contratos estaduais (SIGEF) e contratos públicos municipais/estaduais (PNCP) com emendas pelo CNPJ
         query = """
-            SELECT 
+            SELECT
                 c.id_contrato,
                 c.numero_contrato,
+                c.sistema_origem,
                 c.ano as contrato_ano,
                 c.orgao_contratante,
                 c.fornecedor_nome as contrato_fornecedor_nome,
@@ -161,13 +170,56 @@ def _auditar_contratos_emendas_cached(caminho_str: str, mtime: float) -> dict[st
                 e.area as emenda_area,
                 e.municipio as emenda_municipio,
                 e.status_execucao as emenda_status
-            FROM contratos_estaduais c
+            FROM (
+                SELECT
+                    id_contrato,
+                    numero_contrato,
+                    'SIGEF' AS sistema_origem,
+                    ano,
+                    orgao_contratante,
+                    fornecedor_nome,
+                    fornecedor_cnpj,
+                    municipio,
+                    codigo_ibge,
+                    objeto_contrato,
+                    valor_contrato,
+                    data_assinatura,
+                    situacao,
+                    fonte_url
+                FROM contratos_estaduais
+                UNION ALL
+                SELECT
+                    numero_controle_pncp AS id_contrato,
+                    numero_contrato,
+                    'PNCP' AS sistema_origem,
+                    ano,
+                    orgao_contratante,
+                    fornecedor_nome,
+                    fornecedor_cnpj,
+                    municipio,
+                    codigo_ibge,
+                    objeto_contrato,
+                    valor_contrato,
+                    COALESCE(NULLIF(data_assinatura, ''), data_vigencia_inicio) AS data_assinatura,
+                    COALESCE(NULLIF(data_vigencia_fim, ''), esfera, 'PNCP') AS situacao,
+                    fonte_url
+                FROM contratos_pncp
+            ) c
             JOIN emendas_clean e ON c.fornecedor_cnpj = e.fornecedor_cnpj
             ORDER BY c.valor_contrato DESC
         """
         df_cruzado = pd.read_sql_query(query, conn)
 
     metadata_cont = obter_metadata_coleta_dados_sc(caminho).get("contratos_estaduais", {})
+    metadata_pncp = obter_metadata_coleta(caminho, dataset=DATASET_CONTRATOS_PNCP) or {
+        "dataset": DATASET_CONTRATOS_PNCP,
+        "origem": "nao_consultado",
+        "recurso_nome": "PNCP API Pública de Consulta (/v1/contratos)",
+        "competencia": "",
+        "fonte_url": PNCP_SWAGGER_URL,
+        "total_registros": 0,
+        "atualizado_em": "",
+    }
 
     if df_cruzado.empty:
         return {
@@ -188,7 +240,10 @@ def _auditar_contratos_emendas_cached(caminho_str: str, mtime: float) -> dict[st
             "genericos": 0,
             "aderentes": 0,
             "valor_total_contratos": 0.0,
+            "contratos_sigef": 0,
+            "contratos_pncp": 0,
             "metadata_coleta": metadata_cont,
+            "metadata_pncp": metadata_pncp,
         }
 
     auditorias: list[dict[str, Any]] = []
@@ -211,9 +266,12 @@ def _auditar_contratos_emendas_cached(caminho_str: str, mtime: float) -> dict[st
         elif razao_valor < 0.3:
             nota_financeira = f"Valor contratado (R$ {val_ct:,.2f}) representa fração inferior a 30% da emenda prevista."
 
+        sistema_origem = str(row.get("sistema_origem") or "SIGEF").strip().upper()
+        fonte_padrao = PNCP_SWAGGER_URL if sistema_origem == "PNCP" else URL_CONTRATOS_SIGEF_SC
         auditorias.append({
             "id_contrato": id_ct,
             "numero_contrato": num_ct,
+            "sistema_origem": sistema_origem,
             "ano": int(row["contrato_ano"]),
             "orgao_contratante": str(row["orgao_contratante"]),
             "fornecedor_nome": str(row["contrato_fornecedor_nome"]),
@@ -235,7 +293,7 @@ def _auditar_contratos_emendas_cached(caminho_str: str, mtime: float) -> dict[st
             "descricao_conformidade": avaliacao["descricao"],
             "termos_discrepantes": avaliacao.get("termos_discrepantes", []),
             "nota_financeira": nota_financeira,
-            "fonte_url": str(row.get("contrato_fonte_url") or URL_CONTRATOS_SIGEF_SC),
+            "fonte_url": str(row.get("contrato_fonte_url") or fonte_padrao),
         })
 
     # Ordenação: inconsistências primeiro, seguidas por valor do contrato
@@ -266,7 +324,7 @@ def _auditar_contratos_emendas_cached(caminho_str: str, mtime: float) -> dict[st
     df_contratos_ui = pd.DataFrame([
         {
             "numero_contrato": a["numero_contrato"],
-            "sistema_origem": "SIGEF",
+            "sistema_origem": a.get("sistema_origem", "SIGEF"),
             "orgao_contratante": a["orgao_contratante"],
             "municipio": a["emenda_municipio"] or a["municipio"],
             "emenda_area": a["emenda_area"],
@@ -287,6 +345,8 @@ def _auditar_contratos_emendas_cached(caminho_str: str, mtime: float) -> dict[st
         for a in auditorias
     ])
     valor_total_contratos = sum(a["valor_contrato"] for a in auditorias)
+    total_sigef = sum(1 for a in auditorias if a.get("sistema_origem", "SIGEF") == "SIGEF")
+    total_pncp = sum(1 for a in auditorias if a.get("sistema_origem") == "PNCP")
 
     return {
         "resumo": {
@@ -297,6 +357,8 @@ def _auditar_contratos_emendas_cached(caminho_str: str, mtime: float) -> dict[st
             "conformes": total_conformes,
             "genericos": total_genericos,
             "valor_total_contratos": valor_total_contratos,
+            "contratos_sigef": total_sigef,
+            "contratos_pncp": total_pncp,
         },
         "auditorias": auditorias,
         "df_agrupado": df_tabela,
@@ -306,7 +368,10 @@ def _auditar_contratos_emendas_cached(caminho_str: str, mtime: float) -> dict[st
         "genericos": total_genericos,
         "aderentes": total_conformes,
         "valor_total_contratos": valor_total_contratos,
+        "contratos_sigef": total_sigef,
+        "contratos_pncp": total_pncp,
         "metadata_coleta": metadata_cont,
+        "metadata_pncp": metadata_pncp,
     }
 
 

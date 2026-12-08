@@ -76,6 +76,7 @@ def test_readme_e_changelog_refletem_sete_abas_e_subagentes() -> None:
     assert "Conformidade de Contratos" in readme
     assert "subagent_orchestration.md" in readme
 
+    assert "[1.6.0]" in changelog
     assert "[1.5.0]" in changelog
     assert "[1.4.1]" in changelog
     assert "[1.4.0]" in changelog
@@ -83,6 +84,7 @@ def test_readme_e_changelog_refletem_sete_abas_e_subagentes() -> None:
     assert "[1.3.0]" in changelog
     assert "13h12" in readme
     assert "CEIS" in readme and "CNEP" in readme and "CEPIM" in readme
+    assert "PNCP" in readme
 
 
 def test_plano_po_coleta_real_sc_documentado() -> None:

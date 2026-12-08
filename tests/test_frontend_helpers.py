@@ -1204,6 +1204,41 @@ def test_renderizar_aba_conformidade_contratos_exibe_coluna_cgu(monkeypatch) -> 
     assert df_render.iloc[0][app.COLUNA_REGISTRO_CGU] == "⚠️ Consta em CGU (CEIS)"
 
 
+def test_helpers_selo_e_filtro_pncp_aba_7() -> None:
+    """Valida selo de procedência PNCP e filtro SIGEF/SC vs PNCP sem mutar o DataFrame de entrada."""
+    from app import filtrar_contratos_por_sistema_origem, formatar_selo_procedencia_pncp
+
+    selo_of = formatar_selo_procedencia_pncp(
+        {
+            "origem": "oficial_pncp",
+            "competencia": "2025-12-08..2026-12-08",
+            "total_registros": 42,
+            "atualizado_em": "2026-12-08T14:00:00Z",
+        }
+    )
+    assert "Base Oficial PNCP" in selo_of
+    assert "42" in selo_of
+
+    selo_off = formatar_selo_procedencia_pncp(None)
+    assert "pncp_contratos_loader.py" in selo_off
+    assert "sem token" in selo_off
+
+    df_misto = pd.DataFrame(
+        [
+            {"numero_contrato": "CT-SIGEF-1", "sistema_origem": "SIGEF", "valor_contrato": 100000.0},
+            {"numero_contrato": "CT-PNCP-1", "sistema_origem": "PNCP", "valor_contrato": 200000.0},
+        ]
+    )
+    df_pncp = filtrar_contratos_por_sistema_origem(df_misto, "PNCP")
+    df_sigef = filtrar_contratos_por_sistema_origem(df_misto, "SIGEF/SC")
+    df_todos = filtrar_contratos_por_sistema_origem(df_misto, "Todos")
+
+    assert len(df_misto) == 2
+    assert list(df_pncp["numero_contrato"]) == ["CT-PNCP-1"]
+    assert list(df_sigef["numero_contrato"]) == ["CT-SIGEF-1"]
+    assert len(df_todos) == 2
+
+
 
 
 

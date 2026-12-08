@@ -171,6 +171,27 @@ CREATE TABLE IF NOT EXISTS sancoes_cgu (
     atualizado_em TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS contratos_pncp (
+    numero_controle_pncp TEXT PRIMARY KEY,
+    numero_contrato TEXT NOT NULL,
+    ano INTEGER NOT NULL,
+    orgao_contratante TEXT NOT NULL,
+    cnpj_orgao TEXT,
+    esfera TEXT,
+    uf TEXT,
+    municipio TEXT,
+    codigo_ibge TEXT,
+    fornecedor_nome TEXT NOT NULL,
+    fornecedor_cnpj TEXT NOT NULL,
+    objeto_contrato TEXT NOT NULL,
+    valor_contrato REAL NOT NULL,
+    data_assinatura TEXT,
+    data_vigencia_inicio TEXT,
+    data_vigencia_fim TEXT,
+    fonte_url TEXT NOT NULL,
+    atualizado_em TEXT NOT NULL
+);
+
 -- Índices obrigatórios nos campos de busca (parlamentar, município, CNPJ e pontuação)
 CREATE INDEX IF NOT EXISTS idx_emendas_parlamentar ON emendas_clean (parlamentar);
 CREATE INDEX IF NOT EXISTS idx_emendas_municipio ON emendas_clean (municipio_normalizado);
@@ -201,3 +222,6 @@ CREATE INDEX IF NOT EXISTS idx_contratos_ano ON contratos_estaduais (ano);
 
 CREATE INDEX IF NOT EXISTS idx_sancoes_cgu_cnpj ON sancoes_cgu (cnpj);
 CREATE INDEX IF NOT EXISTS idx_sancoes_cgu_cadastro ON sancoes_cgu (cadastro);
+CREATE INDEX IF NOT EXISTS idx_contratos_pncp_cnpj ON contratos_pncp (fornecedor_cnpj);
+CREATE INDEX IF NOT EXISTS idx_contratos_pncp_ibge ON contratos_pncp (codigo_ibge);
+CREATE INDEX IF NOT EXISTS idx_contratos_pncp_ano ON contratos_pncp (ano);
