@@ -1884,6 +1884,46 @@ def formatar_selo_procedencia_cgu(metadata: dict[str, Any] | None) -> str:
     )
 
 
+def formatar_selo_procedencia_pncp(metadata: dict[str, Any] | None) -> str:
+    """Formata selo neutro de procedência da base pública de contratos do PNCP (/api/consulta/v1/contratos)."""
+    meta = metadata or {}
+    origem = str(meta.get("origem") or "nao_consultado")
+    competencia = str(meta.get("competencia") or "não informada")
+    total = int(meta.get("total_registros") or 0)
+    atualizado = str(meta.get("atualizado_em") or "")[:10]
+
+    if origem == "oficial_pncp":
+        detalhes_atu = f" | Sincronizado em `{atualizado}`" if atualizado else ""
+        return (
+            f"🟢 **Base Oficial PNCP (Contratos Municipais/Estaduais)** — "
+            f"Janela: `{competencia}` | Registros PJ indexados: `{total:,}`{detalhes_atu}"
+        )
+    return (
+        f"🟡 **Base PNCP (Contratos Municipais/Estaduais) — Modo Offline / Local** — "
+        f"Registros locais: `{total:,}` | Execute `python pncp_contratos_loader.py` (API pública sem token) "
+        f"para sincronizar contratos municipais e estaduais."
+    )
+
+
+def filtrar_contratos_por_sistema_origem(
+    df_contratos: pd.DataFrame,
+    sistema_origem: str = "Todos",
+) -> pd.DataFrame:
+    """Filtra contratos auditados por origem oficial ('Todos', 'SIGEF/SC' ou 'PNCP') sem mutar o DataFrame."""
+    df_out = df_contratos.copy()
+    if df_out.empty or "sistema_origem" not in df_out.columns:
+        return df_out
+    alvo = str(sistema_origem or "Todos").strip().upper()
+    if alvo in ("TODOS", ""):
+        return df_out
+    serie_norm = df_out["sistema_origem"].fillna("SIGEF").astype(str).str.strip().str.upper()
+    if "PNCP" in alvo:
+        return df_out[serie_norm == "PNCP"].reset_index(drop=True)
+    if "SIGEF" in alvo or "SICOP" in alvo:
+        return df_out[serie_norm.isin(["SIGEF", "SICOP"])].reset_index(drop=True)
+    return df_out
+
+
 def formatar_badge_sancao_cgu(
     cnpj: Any,
     mapa_sancoes_cgu: dict[str, dict[str, Any]] | None,
@@ -2078,16 +2118,17 @@ def renderizar_aba_conflito_interesses(st: Any, dados: dict[str, pd.DataFrame]) 
 
 
 def renderizar_aba_conformidade_contratos(st: Any, dados: dict[str, pd.DataFrame]) -> None:
-    """Renderiza a Página 7: Conformidade de Contratos Públicos Estaduais (SIGEF/SICOP)."""
-    st.header("📄 Página 7 — Conformidade de Contratos Públicos Estaduais (SIGEF/SICOP)")
+    """Renderiza a Página 7: Conformidade de Contratos Públicos (SIGEF/SC + PNCP)."""
+    st.header("📄 Página 7 — Conformidade de Contratos Públicos (SIGEF/SC + PNCP)")
     st.caption(
-        "Auditoria semântica e financeira de **Contratos Administrativos do Poder Executivo de Santa Catarina** "
-        "(sistemas SIGEF e SICOP — dados.sc.gov.br) correlacionados à **finalidade e área temática declaradas** "
-        "nas emendas parlamentares destinadas aos municípios e entidades."
+        "Auditoria semântica e financeira de **Contratos Administrativos Estaduais (SIGEF/SICOP — dados.sc.gov.br)** "
+        "e **Contratos Municipais/Estaduais publicados no PNCP (API pública pncp.gov.br)** correlacionados à "
+        "**finalidade e área temática declaradas** nas emendas parlamentares."
     )
 
     df_contratos_relatorio = auditar_contratos_emendas()
     st.caption(formatar_selo_procedencia_base(df_contratos_relatorio.get("metadata_coleta"), "Contratos SIGEF SC"))
+    st.caption(formatar_selo_procedencia_pncp(df_contratos_relatorio.get("metadata_pncp")))
     st.caption(formatar_selo_procedencia_cgu(dados.get("metadata_sancoes_cgu")))
     mapa_sancoes_cgu = dados.get("mapa_sancoes_cgu") or {}
     df_contratos = df_contratos_relatorio.get("contratos", pd.DataFrame())
@@ -2111,7 +2152,13 @@ def renderizar_aba_conformidade_contratos(st: Any, dados: dict[str, pd.DataFrame
     st.markdown("---")
 
     # Filtros
-    c_f1, c_f2, c_f3 = st.columns([1.5, 2, 2])
+    c_f0, c_f1, c_f2, c_f3 = st.columns([1.2, 1.5, 1.6, 1.8])
+    with c_f0:
+        filtro_sistema = st.selectbox(
+            "Sistema / Origem",
+            ["Todos", "SIGEF/SC", "PNCP"],
+            key="filtro_contratos_sistema_origem",
+        )
     with c_f1:
         filtro_status = st.selectbox(
             "Filtrar por Status de Conformidade",
@@ -2124,7 +2171,7 @@ def renderizar_aba_conformidade_contratos(st: Any, dados: dict[str, pd.DataFrame
     with c_f3:
         termo_contrato = st.text_input("Buscar por Objeto, Fornecedor ou Município", key="filtro_contrato_termo")
 
-    df_filtrado = df_contratos.copy()
+    df_filtrado = filtrar_contratos_por_sistema_origem(df_contratos, filtro_sistema)
     if filtro_status == "🔴 Inconsistente / Desvio Potencial":
         df_filtrado = df_filtrado[df_filtrado["status_conformidade"] == "inconsistente"]
     elif filtro_status == "🟡 Requer Verificação / Genérico":
@@ -2272,7 +2319,7 @@ def executar_interface_streamlit() -> None:
             """
             <div style="text-align: right; margin-bottom: 4px;">
                 <span class="badge-status badge-cyan">
-                    TCE/SC • IBGE • RECEITA FEDERAL • CGU
+                    TCE/SC • IBGE • RECEITA FEDERAL • CGU • PNCP
                 </span>
             </div>
             """,
@@ -2330,8 +2377,8 @@ def executar_interface_streamlit() -> None:
     st.markdown("---")
     st.caption(
         "🛡️ **Vigia Público SC** • Dados públicos oficiais: Tribunal de Contas de Santa Catarina (TCE/SC), "
-        "Instituto Brasileiro de Geografia e Estatística (IBGE), Portal de Dados Abertos SC, Receita Federal do Brasil "
-        "e Portal da Transparência CGU (CEIS/CNEP/CEPIM). "
+        "Instituto Brasileiro de Geografia e Estatística (IBGE), Portal de Dados Abertos SC, Receita Federal do Brasil, "
+        "Portal da Transparência CGU (CEIS/CNEP/CEPIM) e PNCP. "
         "Desenvolvido para transparência ativa e controle social."
     )
 
