@@ -1,18 +1,19 @@
 ﻿<#
 .SYNOPSIS
-    Executa a rodada semanal do agente Civic-Tech & Dados SC Research Radar (Vigia Público SC) via agy.exe CLI.
+    Executa a rodada semanal do agente Civic-Tech Research Radar (Vigia Público SC) via agy.exe CLI,
+    cobrindo benchmark global, novas fontes de dados públicos, melhorias de produto e radar de editais/fomento.
 .DESCRIPTION
-    Runner versionado acionado pelo Agendador de Tarefas do Windows toda quinta-feira às 10h00
+    Runner versionado acionado pelo Agendador de Tarefas do Windows toda segunda-feira às 13h12
     (ou manualmente sob demanda). Lê `.agents/skills/civictech-research-radar/weekly_prompt.md`,
     executa `agy.exe --print` com acesso ao repositório Vigia Público SC e ao vault Obsidian Vigia-Publico,
-    grava logs em `logs/civictech-radar/` (fora do Git) e valida a entrega dos relatórios
-    em 2 camadas no repositório e no Obsidian.
+    grava logs em `logs/civictech-radar/` (fora do Git, sem exposição de segredos) e valida a entrega
+    dos relatórios em 2 camadas (incluindo seção de editais/fomento) no repositório e no Obsidian.
 #>
 [CmdletBinding()]
 param(
     [string]$AgyPath = "C:\Users\titoc\AppData\Local\agy\bin\agy.exe",
     [string]$ObsidianVault = "C:\Users\titoc\OneDrive\Documentos\obsidian\Vigia-Publico",
-    [string]$Timeout = "15m",
+    [string]$Timeout = "20m",
     [ValidateSet("low", "medium", "high", "xhigh", "max")]
     [string]$Effort = "medium",
     [switch]$DryRun
@@ -49,7 +50,7 @@ function Write-RunnerLog {
 function Test-TwoLayerReport {
     <#
     .SYNOPSIS
-        Valida que o relatório de 2 camadas foi gravado e contém Camada 1 e Camada 2.
+        Valida que o relatório de 2 camadas foi gravado e contém Camada 1, Camada 2 e seção de editais/fomento.
     #>
     param([string]$ReportPath)
     if (-not (Test-Path $ReportPath)) {
@@ -59,6 +60,10 @@ function Test-TwoLayerReport {
     $Content = Get-Content -Path $ReportPath -Raw -Encoding UTF8
     if (($Content -notmatch "Camada 1") -or ($Content -notmatch "Camada 2")) {
         Write-RunnerLog "ERRO: Relatório $ReportPath não contém as seções obrigatórias Camada 1 e Camada 2."
+        return $false
+    }
+    if ($Content -notmatch "Fomento|Editais|Grants") {
+        Write-RunnerLog "ERRO: Relatório $ReportPath não contém a seção obrigatória de Editais/Fomento/Grants."
         return $false
     }
     return $true
