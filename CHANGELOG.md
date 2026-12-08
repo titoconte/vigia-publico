@@ -3,6 +3,13 @@
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/).
 
+## [1.4.1] - 2026-12-08
+
+### 🏗️ Evolução do Radar Civic-Tech Global, Fomento & Agendamento
+- **`.agents/skills/civictech-research-radar/` e `.agents/templates/civictech_research_report_template.md`**: Evolução do subagente `civictech-research-radar` para atuar sobre 5 pilares obrigatórios em relatórios híbridos de 2 camadas: (1) benchmark global de plataformas civic-tech e controle social (Mundo e Brasil), (2) monitoramento de portais de SC e descoberta de novas fontes de dados públicos oficiais (PNCP, CGU/CEIS/CNEP/CEPIM, TSE/LGPD, SICONFI, DOM/SC, DataSUS/INEP), (3) relatório priorizado de melhorias acionáveis (*Quick Wins*, *Médio Prazo* e *Radar Estratégico*), (4) varredura recorrente de editais, chamadas públicas, grants e métodos de fomento ético (FAPESC, FINEP, ENAP, BNDES, OCP, OGP, BID Lab, Mozilla, Google.org, AWS Imagine Grant, MROSC) e (5) evoluções de stack técnica/LGPD — sempre com handoff imediato ao `po-orchestrator` Branch B e proibição estrita de mutação de código/Git.
+- **`scripts/install_civictech_research_schedule.ps1` e `scripts/run_civictech_research_agent.ps1`**: Reagendamento da tarefa Windows `VigiaPublico-CivicTech-Research-Radar` para toda **segunda-feira às 13h12** (`Monday`, `13:12`, limite de 30 minutos), aumento do timeout padrão de `agy.exe --print` para `20m` e validação pós-execução obrigatória de `Camada 1`, `Camada 2` e seção de `Editais/Fomento/Grants` no repositório e no espelho Obsidian.
+- **`docs/plans/2026-12-08-plano-po-radar-global-melhorias-fomento.md`, `tests/test_subagents_and_governance.py`, `README.md` e Obsidian**: Registro do Plano PO US-023, cobertura automatizada de governança do contrato expandido e do agendamento segunda 13h12, além de sincronização completa no Segundo Cérebro (`Vigia-Publico\` e `00-MASTER-INDEX.md`).
+
 ## [1.4.0] - 2026-12-04
 
 ### 🚀 Novas Funcionalidades

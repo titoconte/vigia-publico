@@ -1,7 +1,7 @@
 # Plano de Implementação PO — Evolução do Subagente de Research Global, Novas Fontes, Melhorias e Radar de Editais/Fomento (Segunda 13h12)
 
 - **Data:** `2026-12-08`
-- **Status:** `EM EXECUÇÃO (SOLICITAÇÃO DIRETA DO USUÁRIO)`
+- **Status:** `CONCLUÍDO (08/12/2026)`
 - **Autor:** `po-orchestrator` (Vigia Público SC — Branch A)
 - **Origem:** `demanda-direta` (Mensagem Telegram de Tito em 08/12/2026)
 - **Escopo Alvo:** `Governança de Subagentes, Automação Windows Task Scheduler, Templates de Pesquisa, Testes e Documentação`
@@ -99,7 +99,7 @@ Inspeção obrigatória executada (`git branch -a` e `git log --all --oneline -n
 - **Então** a tarefa está em estado `Ready`, configurada para toda segunda-feira (`Monday`) às `13:12`, executando `scripts/run_civictech_research_agent.ps1` via `agy.exe --print` e validada em modo `-DryRun`.
 
 ### Checklist Obrigatório do Gate `qa-auditor`
-- [ ] `python -m pytest -v` com 100% de aprovação offline.
-- [ ] `tests/test_neutrality_and_terms.py` verde e zero CPFs completos/segredos expostos.
-- [ ] `README.md`, `CHANGELOG.md` e espelho no Obsidian (`Vigia-Publico\00-INDEX.md` + `00-MASTER-INDEX.md`) atualizados.
-- [ ] Commits atômicos por task na branch `feature/US-023-radar-global-melhorias-fomento` publicada no GitHub.
+- [x] `python -m pytest -v` com 100% de aprovação offline.
+- [x] `tests/test_neutrality_and_terms.py` verde e zero CPFs completos/segredos expostos.
+- [x] `README.md`, `CHANGELOG.md` e espelho no Obsidian (`Vigia-Publico\00-INDEX.md` + `00-MASTER-INDEX.md`) atualizados.
+- [x] Commits atômicos por task na branch `feature/US-023-radar-global-melhorias-fomento` publicada no GitHub.
