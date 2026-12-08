@@ -1,7 +1,7 @@
 # Plano de Implementação PO — Integração de Contratos Municipais e Estaduais de SC via API Pública do PNCP (US-025)
 
 - **Data:** `2026-12-08`
-- **Status:** `EM EXECUÇÃO (08/12/2026 — Aprovado por Tito)`
+- **Status:** `CONCLUÍDO (08/12/2026)`
 - **Autor:** `po-orchestrator` (Vigia Público SC — Branch A/B)
 - **Origem:** `civictech-research-radar` (`docs/research/civictech-radar/2026-12-08-civictech-radar.md`, solicitado por Tito após conclusão da US-024)
 - **Escopo Alvo:** `Ambos (Backend / Pipeline de Dados + Auditor de Contratos + API FastAPI + Frontend Streamlit Aba 7)`
@@ -144,10 +144,10 @@ Inspeção obrigatória executada (`git branch -a` e `git log --all --oneline -n
 - **Então** nenhuma chamada de rede real ocorre offline, `204` é tratado sem erro, nenhum CPF é consultado ou salvo, e a Aba 7 filtra corretamente `Todos`, `SIGEF/SC` e `PNCP`.
 
 ### Checklist Obrigatório do Gate `qa-auditor`
-- [ ] `python -m pytest -v` com 100% de aprovação offline.
-- [ ] `tests/test_neutrality_and_terms.py` verde e zero CPFs completos/segredos expostos.
-- [ ] `README.md`, `CHANGELOG.md` e espelho no Obsidian (`Vigia-Publico\00-INDEX.md`) atualizados.
-- [ ] Commits atômicos por task na branch `feature/US-025-contratos-municipais-pncp` publicada no GitHub.
+- [x] `python -m pytest -v` com 100% de aprovação offline.
+- [x] `tests/test_neutrality_and_terms.py` verde e zero CPFs completos/segredos expostos.
+- [x] `README.md`, `CHANGELOG.md` e espelho no Obsidian (`Vigia-Publico\00-INDEX.md`) atualizados.
+- [x] Commits atômicos por task na branch `feature/US-025-contratos-municipais-pncp` publicada no GitHub.
 
 ---
 

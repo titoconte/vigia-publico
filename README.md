@@ -16,6 +16,7 @@ A ferramenta automatiza o cruzamento de múltiplas fontes públicas oficiais em 
 3. **Portal de Dados Abertos SC (CKAN / SEF)** (despesas orçamentárias estaduais e transferências voluntárias).
 4. **Receita Federal / BrasilAPI + MinhaReceita + CNPJ.ws** (data real de abertura do CNPJ, natureza jurídica CONCLA, capital social, CNAE principal e CNAEs secundários, UF de sede e quadro societário).
 5. **Portal da Transparência do Governo Federal / CGU (`CEIS`, `CNEP` e `CEPIM`)** (cruzamento estritamente PJ — somente CNPJs de 14 dígitos, sem CPFs — contra cadastros oficiais federais de empresas inidôneas/suspensas, punidas pela Lei Anticorrupção e OSCs impedidas, via `cgu_sancoes_loader.py` com `CGU_API_KEY` opcional e fallback offline determinístico).
+6. **Portal Nacional de Contratações Públicas — PNCP (`pncp.gov.br/api/consulta/v1/contratos`)** (API pública aberta sem necessidade de token para contratos municipais e estaduais de SC, PJ-only sem CPFs, unificada ao SIGEF na Aba 7 via `pncp_contratos_loader.py`).
 
 ---
 
@@ -78,6 +79,9 @@ python dados_sc_loader.py
 
 # 6. (Opcional com CGU_API_KEY no .env) Sincroniza sanções oficiais CGU (CEIS/CNEP/CEPIM) somente para CNPJs (PJ)
 python cgu_sancoes_loader.py
+
+# 7. Sincroniza contratos municipais e estaduais via API pública do PNCP (sem token, somente PJ)
+python pncp_contratos_loader.py
 ```
 
 ### 4. Iniciar a API FastAPI (Backend + Swagger)
@@ -93,6 +97,7 @@ uvicorn main:app --reload --port 8000
   - `GET /api/municipios/{codigo}` — Perfil do município (população, total recebido, per capita, emendas, alertas)
   - `POST /api/alertas/{id}/feedback` — Usuário marca alerta como `"útil"` ou `"falso positivo"`
   - `GET /api/sancoes-cgu` — Consulta registros oficiais CGU (CEIS/CNEP/CEPIM) por `cnpj` (apenas PJ), `cadastro` e `apenas_vigentes`, com `metadata` de procedência e aviso ético
+  - `GET /api/contratos-pncp` — Consulta contratos municipais/estaduais coletados via API pública do PNCP por `cnpj` (apenas PJ), `codigo_ibge` e `ano`, com `metadata` e aviso ético
 
 ### 5. Iniciar o Frontend (Streamlit — 7 Abas + Login Seguro)
 ```bash
@@ -105,7 +110,7 @@ O painel abrirá em `http://localhost:8501` protegido por tela de autenticação
 4. **🏙️ 4. Perfil do Município** (população IBGE, macrorregião, total recebido, valor *per capita*, separação de favorecidos e filtro direto na tabela de emendas destinadas ao município entre *CNPJs de Municípios* e *Outros CNPJs*, consulta expansível de CNAEs e alertas)
 5. **🔍 5. Rastreabilidade & Fluxo de Recursos (TCE/SC)** (acompanhamento do ciclo orçamentário Empenhado → Liquidado → Pago com integração TCE/SC e e-Sfinge)
 6. **👥 6. Conflito de Interesses (Servidores vs. QSA)** (cruzamento de sócios de fornecedores beneficiários com a base de servidores estaduais de SC, com classificação de severidade e filtro por órgão)
-7. **📄 7. Conformidade de Contratos (SIGEF)** (auditoria de aderência entre o objeto contratual no SIGEF e o CNAE principal/secundários oficiais do fornecedor)
+7. **📄 7. Conformidade de Contratos (SIGEF + PNCP)** (auditoria unificada de aderência semântica entre contratos estaduais SIGEF e contratos municipais/estaduais do PNCP, com filtro `SIGEF/SC` vs `PNCP`, selos de procedência e coluna neutra `Registro CGU (CEIS/CNEP/CEPIM)`)
 
 ### 6. Arquitetura de Subagentes e Agendamento Semanal
 O repositório segue a regra de orquestração em [`.agents/rules/subagent_orchestration.md`](.agents/rules/subagent_orchestration.md), com 7 subagentes especializados (`po-orchestrator`, `data-pipeline-engineer`, `streamlit-ui-engineer`, `devops-alerts-engineer`, `civictech-research-radar`, `ux-ui-auditor` e `qa-auditor`) e duas rotinas semanais agendadas no Windows Task Scheduler via `agy.exe --print`:

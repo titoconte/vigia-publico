@@ -3,6 +3,15 @@
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/).
 
+## [1.6.0] - 2026-12-08
+
+### 🚀 Novas Funcionalidades (US-025 — Contratos Municipais/Estaduais via PNCP)
+- **`[schema.sql]` e `[database.py]`**: Criação da tabela `contratos_pncp` com índices (`fornecedor_cnpj`, `codigo_ibge`, `ano`), migração retrocompatível automática (`garantir_tabela_contratos_pncp`) e consulta auxiliar PJ-only (`carregar_contratos_pncp`).
+- **`[pncp_contratos_loader.py]`**: Novo coletor da **API pública de consulta do PNCP** (`https://pncp.gov.br/api/consulta/v1/contratos`, aberta sem token), com janelas `yyyyMMdd`, rejeição estrita de CPFs (LGPD), tratamento de HTTP `204`/`429`, procedência em `metadata_coleta` e fallback offline determinístico sob `PYTEST_CURRENT_TEST` / `VIGIA_USAR_REDE=0`.
+- **`[contract_auditor.py]`, `[scheduler.py]` e `[main.py]`**: Unificação de `contratos_estaduais` (`SIGEF`) e `contratos_pncp` (`PNCP`) na auditoria semântica de contratos, integração não-bloqueante no agendador semanal e novo endpoint FastAPI `GET /api/contratos-pncp`.
+- **`[app.py]`**: Selo transparente de procedência PNCP (`formatar_selo_procedencia_pncp`) e filtro `Sistema / Origem` (`Todos`, `SIGEF/SC`, `PNCP`) na **Aba 7**, mantendo as 7 abas e a coluna neutra `Registro CGU (CEIS/CNEP/CEPIM)`.
+- **`[tests/test_pncp_contratos.py]` e `[tests/test_frontend_helpers.py]`**: Cobertura 100% offline cobrindo `200`, `204`, `429`, descarte de CPFs, unificação SIGEF+PNCP, endpoint `/api/contratos-pncp` e helpers da Aba 7.
+
 ## [1.5.0] - 2026-12-08
 
 ### 🚀 Novas Funcionalidades (US-024 — Sanções CGU & SQLite WAL)
