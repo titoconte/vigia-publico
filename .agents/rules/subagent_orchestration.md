@@ -29,7 +29,7 @@ Esta regra é **obrigatória e inegociável** para todas as tarefas desenvolvida
 | **Coleta, ETL, Auditoria & API Backend** | `data-pipeline-engineer` (`.agents/skills/data-pipeline-engineer/SKILL.md`) | `collect_tce.py`, `dados_sc_loader.py`, `enrich_cnpj.py`, `cnpj_validator.py`, `etl.py`, `anomalies.py`, `conflict_detector.py`, `contract_auditor.py`, `fund_tracker.py`, `schema.sql`, `database.py` e `main.py`. |
 | **Painel Streamlit, Auth & Visualização** | `streamlit-ui-engineer` (`.agents/skills/streamlit-ui-engineer/SKILL.md`) | `app.py`, `auth.py`, 7 abas analíticas, Dark Mode de inteligência, filtros de grupo CNPJ/CNAEs, `st.cache_data` e ergonomia visual. |
 | **Deploy, CI/CD, Scheduler & Telegram** | `devops-alerts-engineer` (`.agents/skills/devops-alerts-engineer/SKILL.md`) | `Dockerfile`, `railway.json`, `render.yaml`, `.github/workflows/ci.yml`, `scheduler.py`, `telegram_bot.py`, `.env.example`, `.streamlit/secrets.toml.example` e `scripts/*.ps1`. |
-| **Pesquisa Semanal Civic-Tech & Dados SC** | `civictech-research-radar` (`.agents/skills/civictech-research-radar/SKILL.md`) | Radar semanal (quintas 10h00) sobre APIs/bases oficiais de SC (TCE/SC, Portal da Transparência SC, `dados.sc.gov.br`, SIGEF/e-Sfinge, BrasilAPI), controle social e técnicas abertas de auditoria cívica. |
+| **Pesquisa Semanal Global Civic-Tech, Dados & Fomento** | `civictech-research-radar` (`.agents/skills/civictech-research-radar/SKILL.md`) | Radar semanal (**segundas 13h12**) de benchmark global de plataformas civic-tech, novas fontes de dados públicos (SC/BR), relatório priorizado de melhorias acionáveis e varredura de editais, grants e métodos de fomento. |
 | **Auditoria UX/UI ao Vivo** | `ux-ui-auditor` (`.agents/skills/ux-ui-auditor/SKILL.md`) | Auditoria semanal (sextas 10h00) **exclusivamente em UX/UI** no painel Streamlit ao vivo (`http://localhost:8501` ou ambiente configurado): 7 abas, Heurísticas de Nielsen, contraste WCAG AA no Dark Mode, densidade e responsividade. |
 | **Homologação, Testes & Ética** | `qa-auditor` (`.agents/skills/qa-auditor/SKILL.md`) | **Gate final obrigatório** antes de encerrar qualquer tarefa de código: `pytest` completo, auditoria de neutralidade ética/LGPD, varredura de segredos, `README.md`, `CHANGELOG.md` e espelho no Obsidian. |
 
@@ -54,7 +54,7 @@ Esta regra é **obrigatória e inegociável** para todas as tarefas desenvolvida
 
 ```mermaid
 flowchart LR
-    Radar["civictech-research-radar<br/>(Quinta 10h00 / sob demanda)"] --> SaveReport["Relatorio em 2 Camadas<br/>(Repo + Obsidian)"]
+    Radar["civictech-research-radar<br/>(Segunda 13h12 / sob demanda)"] --> SaveReport["Relatorio em 2 Camadas<br/>(Melhorias + Fomento / Repo + Obsidian)"]
     UxAudit["ux-ui-auditor<br/>(Sexta 10h00 / sob demanda)"] --> SaveReport
     SaveReport --> POTriage["po-orchestrator<br/>(Relatorios + git branch -a / git log -n 30 + YAGNI)"]
     POTriage -->|Justifica implementacao| Plan["Plano de Implementacao<br/>docs/plans/YYYY-MM-DD-plano-po-slug.md<br/>(AGUARDANDO APROVACAO + Obsidian)"]

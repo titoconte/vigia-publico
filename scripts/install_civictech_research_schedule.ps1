@@ -1,17 +1,20 @@
 ﻿<#
 .SYNOPSIS
     Registra (ou remove) no Agendador de Tarefas do Windows a execução semanal
-    do agente Civic-Tech & Dados SC Research Radar toda quinta-feira às 10h00.
+    do agente Civic-Tech Research Radar (benchmark global, novas fontes de dados
+    públicos, melhorias de produto e radar de editais/fomento) toda segunda-feira às 13h12.
 .DESCRIPTION
     Script idempotente que cria/atualiza a tarefa agendada `VigiaPublico-CivicTech-Research-Radar`
     disparando `scripts/run_civictech_research_agent.ps1` via PowerShell com `StartWhenAvailable`
-    habilitado.
+    habilitado e limite de execução de 30 minutos para comportar benchmark global, novas fontes,
+    melhorias priorizadas, radar de editais/fomento e handoff ao po-orchestrator (sem alterações
+    de código-fonte nem git commit/push automático).
 #>
 [CmdletBinding()]
 param(
     [string]$TaskName = "VigiaPublico-CivicTech-Research-Radar",
-    [string]$DayOfWeek = "Thursday",
-    [string]$Time = "10:00",
+    [string]$DayOfWeek = "Monday",
+    [string]$Time = "13:12",
     [switch]$Uninstall
 )
 
@@ -52,13 +55,13 @@ $Settings = New-ScheduledTaskSettingsSet `
     -StartWhenAvailable `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries `
-    -ExecutionTimeLimit (New-TimeSpan -Minutes 25) `
+    -ExecutionTimeLimit (New-TimeSpan -Minutes 30) `
     -MultipleInstances IgnoreNew
 
 $CurrentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 $Principal = New-ScheduledTaskPrincipal -UserId $CurrentUser -LogonType Interactive -RunLevel Limited
 
-$Description = "Agente semanal de pesquisa Civic-Tech e Dados Abertos SC (Vigia Publico SC) via agy.exe CLI - roda toda quinta-feira as 10h00 (sem alteracoes de codigo ou git automatico)."
+$Description = "Agente semanal Civic-Tech Research Radar (Vigia Publico SC) via agy.exe CLI: benchmark global, novas fontes de dados publicos, melhorias de produto e radar de editais/fomento com handoff PO - roda toda segunda-feira as 13h12 (sem alteracoes de codigo ou git automatico)."
 
 Register-ScheduledTask `
     -TaskName $TaskName `

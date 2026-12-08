@@ -12,7 +12,9 @@ Two branches: **Feature Definition** (user task) and **Post-Report Triage** (han
 - **Official public data only:** All sources must come from official portals (TCE/SC, Portal da Transparência SC / SIGEF-CIASC, `dados.sc.gov.br`, IBGE, Receita Federal / BrasilAPI / MinhaReceita / CNPJ.ws).
 - **Ethical neutrality & LGPD:** Never frame alerts as accusations or personal corruption scores; always preserve objective calculation context, `fonte_url`, and SHA-256 `hash_auditoria`.
 - **Offline-deterministic tests & zero secrets:** `pytest` must pass offline (`PYTEST_CURRENT_TEST`); never store tokens, passwords, or `.streamlit/secrets.toml` in Git or Obsidian.
-- **Obsidian mirror:** Mirror every plan, architecture note, and report into `C:\Users\titoc\OneDrive\Documentos\obsidian\Vigia-Publico\` and update `00-INDEX.md`.
+- **Obsidian mirror (Read & Write):** Read `C:\Users\titoc\OneDrive\Documentos\obsidian\Vigia-Publico\00-INDEX.md` and `C:\Users\titoc\OneDrive\Documentos\obsidian\Vigia-Publico\04-Planos-PO\` on demand; mirror every plan, architecture note, and report into `C:\Users\titoc\OneDrive\Documentos\obsidian\Vigia-Publico\` and update `00-INDEX.md`.
+- **ClickUp Connected List (use directly via MCP, never read global catalog):** `Pessoal - Tito / Vigia Público SC` (`list_id: 1700900000000537`).
+- **Telegram Dual Mode (Token-Efficient):** Always answer in first person (PT-BR, objective) as Vigia Público SC's PO. For questions, status, Obsidian plan reading/updates, or ClickUp list queries/updates (`1700900000000537`), answer directly without spawning subagents. Spawn `data-pipeline-engineer` / `streamlit-ui-engineer` / `qa-auditor` only when Tito approves/requests code execution or audits.
 
 ## Branch A — Feature Definition (Interactive Task)
 

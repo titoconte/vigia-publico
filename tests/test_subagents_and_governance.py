@@ -76,8 +76,11 @@ def test_readme_e_changelog_refletem_sete_abas_e_subagentes() -> None:
     assert "Conformidade de Contratos" in readme
     assert "subagent_orchestration.md" in readme
 
+    assert "[1.4.1]" in changelog
+    assert "[1.4.0]" in changelog
     assert "[1.3.1]" in changelog
     assert "[1.3.0]" in changelog
+    assert "13h12" in readme
 
 
 def test_plano_po_coleta_real_sc_documentado() -> None:
@@ -90,3 +93,67 @@ def test_plano_po_coleta_real_sc_documentado() -> None:
     assert "contratos" in conteudo
     assert "data-pipeline-engineer" in conteudo
     assert "qa-auditor" in conteudo
+
+
+def test_civictech_research_radar_contrato_global_melhorias_fomento() -> None:
+    """Valida o contrato expandido do civictech-research-radar (benchmark global, novas fontes, melhorias e fomento)."""
+    skill = (ROOT_DIR / ".agents" / "skills" / "civictech-research-radar" / "SKILL.md").read_text(encoding="utf-8")
+    prompt = (ROOT_DIR / ".agents" / "skills" / "civictech-research-radar" / "weekly_prompt.md").read_text(encoding="utf-8")
+    template = (ROOT_DIR / ".agents" / "templates" / "civictech_research_report_template.md").read_text(encoding="utf-8")
+
+    # Validações da SKILL.md
+    assert "Benchmark Global" in skill
+    assert "Novas Fontes de Dados Públicos" in skill
+    assert "Melhorias a Serem Implementadas" in skill
+    assert "Editais, Grants & Métodos de Fomento" in skill
+    assert "Monday at 13:12" in skill
+    assert "po-orchestrator" in skill
+
+    # Validações do weekly_prompt.md
+    assert "Benchmark Global de Plataformas Civic-Tech" in prompt
+    assert "Novas Fontes de Dados Públicos" in prompt
+    assert "Varredura de Editais, Grants & Métodos de Fomento" in prompt
+    assert "Relatório Priorizado de Melhorias" in prompt
+    assert "Quick Wins" in prompt
+    assert "FAPESC" in prompt and "FINEP" in prompt
+    assert "PNCP" in prompt
+    assert "po-orchestrator" in prompt
+
+    # Validações do template de relatório em 2 camadas
+    assert "segunda-feira às 13h12" in template
+    assert "Benchmark Global de Plataformas Civic-Tech" in template
+    assert "Novas Fontes de Dados Públicos" in template
+    assert "Varredura de Editais, Grants & Métodos de Fomento" in template
+    assert "Relatório Priorizado de Melhorias" in template
+    assert "Quick Wins" in template and "Médio Prazo" in template and "Radar Estratégico" in template
+    assert "po-orchestrator" in template
+
+
+def test_agendamento_civictech_radar_segunda_13h12_e_validacao_fomento() -> None:
+    """Valida o agendamento segunda-feira às 13:12 no instalador e a checagem de editais/fomento no runner."""
+    installer = (ROOT_DIR / "scripts" / "install_civictech_research_schedule.ps1").read_text(encoding="utf-8")
+    runner = (ROOT_DIR / "scripts" / "run_civictech_research_agent.ps1").read_text(encoding="utf-8")
+
+    assert '"Monday"' in installer
+    assert '"13:12"' in installer
+    assert "VigiaPublico-CivicTech-Research-Radar" in installer
+    assert "run_civictech_research_agent.ps1" in installer
+
+    assert "Test-TwoLayerReport" in runner
+    assert "Fomento|Editais|Grants" in runner
+    assert "Camada 1" in runner and "Camada 2" in runner
+    assert '"20m"' in runner
+
+
+def test_plano_po_us023_radar_global_melhorias_fomento_documentado() -> None:
+    """Verifica existência e integridade do plano PO US-023 (radar global, novas fontes, melhorias e fomento)."""
+    plano = ROOT_DIR / "docs" / "plans" / "2026-12-08-plano-po-radar-global-melhorias-fomento.md"
+    assert plano.exists(), "Plano PO US-023 não encontrado."
+    conteudo = plano.read_text(encoding="utf-8")
+    assert ("EM EXECUÇÃO" in conteudo) or ("CONCLUÍDO" in conteudo) or ("AGUARDANDO APROVAÇÃO" in conteudo)
+    assert "feature/US-023-radar-global-melhorias-fomento" in conteudo
+    assert "13h12" in conteudo and "13:12" in conteudo
+    assert "civictech-research-radar" in conteudo
+    assert "devops-alerts-engineer" in conteudo
+    assert "qa-auditor" in conteudo
+    assert "Editais" in conteudo and "Fomento" in conteudo
