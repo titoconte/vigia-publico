@@ -1,7 +1,7 @@
 # Plano de Implementação PO — Integração Oficial de Sanções CGU (CEIS, CNEP e CEPIM) + SQLite WAL (US-024)
 
 - **Data:** `2026-12-08`
-- **Status:** `EM EXECUÇÃO (08/12/2026 — Aprovado por Tito)`
+- **Status:** `CONCLUÍDO (08/12/2026)`
 - **Autor:** `po-orchestrator` (Vigia Público SC — Branch B, Triagem Pós-Relatório)
 - **Origem:** `civictech-research-radar` (`docs/research/civictech-radar/2026-12-08-civictech-radar.md`)
 - **Escopo Alvo:** `Ambos (Backend / Pipeline de Dados + Frontend Streamlit + Gate QA)`
@@ -136,10 +136,10 @@ Definição explícita dos subagentes que atuarão após aprovação humana (`.a
 - **Então** nenhuma chamada de rede externa é disparada, a aplicação funciona integralmente sem erro, nenhum CPF completo é armazenado ou renderizado e nenhum token real existe no código ou em arquivos versionados.
 
 ### Checklist Obrigatório do Gate `qa-auditor`
-- [ ] `python -m pytest -v` com 100% de aprovação offline.
-- [ ] `tests/test_neutrality_and_terms.py` verde e zero CPFs completos/segredos expostos.
-- [ ] `README.md`, `CHANGELOG.md` e espelho no Obsidian (`Vigia-Publico\00-INDEX.md`) atualizados.
-- [ ] Commits atômicos por task na branch `feature/US-024-sancoes-cgu-ceis-cnep-cepim` publicada no GitHub.
+- [x] `python -m pytest -v` com 100% de aprovação offline.
+- [x] `tests/test_neutrality_and_terms.py` verde e zero CPFs completos/segredos expostos.
+- [x] `README.md`, `CHANGELOG.md` e espelho no Obsidian (`Vigia-Publico\00-INDEX.md`) atualizados.
+- [x] Commits atômicos por task na branch `feature/US-024-sancoes-cgu-ceis-cnep-cepim` publicada no GitHub.
 
 ---
 
