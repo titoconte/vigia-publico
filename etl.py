@@ -9,6 +9,7 @@ from typing import Any
 
 import pandas as pd
 
+from cgu_sancoes_loader import carregar_sancoes_cgu_no_banco
 from collect_tce import DEFAULT_RAW_DIR, executar_coleta_completa
 from database import DEFAULT_DB_PATH, conectar_banco, inicializar_schema
 from enrich_cnpj import DEFAULT_ENRICHED_DIR, enriquecer_cnpj, enriquecer_lote_cnpjs, limpar_cnpj
@@ -302,6 +303,12 @@ def executar_etl(
         conn.commit()
     # Recria os índices definidos em schema.sql caso o to_sql tenha alterado metadados
     inicializar_schema(db_path=db_path)
+
+    # Atualiza sanções oficiais da CGU (CEIS/CNEP/CEPIM) de forma não-bloqueante (respeita modo offline/sem chave)
+    try:
+        carregar_sancoes_cgu_no_banco(db_path=db_path, usar_rede=usar_rede)
+    except Exception:
+        pass
 
     return {
         "emendas_clean": df_clean,

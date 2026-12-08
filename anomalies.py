@@ -1,4 +1,4 @@
-"""Fase 3 — Motor de Anomalias Auditável do Vigia Público SC (7 regras estatísticas e cadastrais)."""
+"""Fase 3 — Motor de Anomalias Auditável do Vigia Público SC (regras estatísticas, cadastrais e sanções CGU)."""
 
 from __future__ import annotations
 
@@ -6,12 +6,13 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import re
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
-from database import DEFAULT_DB_PATH, conectar_banco, inicializar_schema
+from database import DEFAULT_DB_PATH, carregar_sancoes_cgu, conectar_banco, inicializar_schema
 
 NOTA_ETICA_PADRAO = (
     "Padrão estatístico/cadastral que merece verificação e análise documental. "
@@ -603,12 +604,236 @@ def regra_discrepancia_geografica(df: pd.DataFrame, uf_esperada: str = "SC") -> 
     return alertas
 
 
+def _normalizar_cnpj_pj_alerta(documento: Any) -> str:
+    """Extrai estritamente 14 dígitos de um CNPJ de Pessoa Jurídica, ignorando CPFs de 11 dígitos."""
+    bruto = str(documento or "").strip()
+    if not bruto or "*" in bruto:
+        return ""
+    digitos = re.sub(r"\D", "", bruto)
+    if len(digitos) != 14 or len(set(digitos)) == 1:
+        return ""
+    return digitos
+
+
+def _formatar_cnpj_legivel(cnpj_14: str) -> str:
+    """Formata um CNPJ de 14 dígitos no padrão XX.XXX.XXX/XXXX-XX para exibição em justificativas."""
+    if len(cnpj_14) == 14:
+        return f"{cnpj_14[:2]}.{cnpj_14[2:5]}.{cnpj_14[5:8]}/{cnpj_14[8:12]}-{cnpj_14[12:]}"
+    return cnpj_14
+
+
+def regra_sancao_cgu_ativa(
+    df_emendas: pd.DataFrame,
+    sancoes_ativas: list[dict[str, Any]] | pd.DataFrame | None = None,
+    df_contratos: pd.DataFrame | None = None,
+) -> list[dict[str, Any]]:
+    """Regra 8 (sancao_cgu_ativa): Cruza CNPJs de emendas/contratos contra registros vigentes da CGU (CEIS/CNEP/CEPIM)."""
+    if sancoes_ativas is None:
+        return []
+    if isinstance(sancoes_ativas, pd.DataFrame):
+        if sancoes_ativas.empty:
+            return []
+        lista_sancoes = sancoes_ativas.to_dict(orient="records")
+    else:
+        lista_sancoes = list(sancoes_ativas)
+
+    if not lista_sancoes:
+        return []
+
+    sancoes_por_cnpj: dict[str, list[dict[str, Any]]] = {}
+    for item in lista_sancoes:
+        if not bool(item.get("vigente", True)):
+            continue
+        cnpj_limpo = _normalizar_cnpj_pj_alerta(item.get("cnpj"))
+        if not cnpj_limpo:
+            continue
+        sancoes_por_cnpj.setdefault(cnpj_limpo, []).append(item)
+
+    if not sancoes_por_cnpj:
+        return []
+
+    # Pré-agrega contratos SIGEF por CNPJ (opcional) para enriquecer o contexto auditável
+    contratos_por_cnpj: dict[str, list[dict[str, Any]]] = {}
+    if df_contratos is not None and not df_contratos.empty and "fornecedor_cnpj" in df_contratos.columns:
+        for _, row_ct in df_contratos.iterrows():
+            cnpj_ct = _normalizar_cnpj_pj_alerta(row_ct.get("fornecedor_cnpj"))
+            if cnpj_ct in sancoes_por_cnpj:
+                contratos_por_cnpj.setdefault(cnpj_ct, []).append(dict(row_ct))
+
+    alertas: list[dict[str, Any]] = []
+    cnpjs_alertados: set[str] = set()
+
+    # 1. Cruzamento prioritário com CNPJs distintos de emendas_clean
+    if df_emendas is not None and not df_emendas.empty and "fornecedor_cnpj" in df_emendas.columns:
+        df_tmp = df_emendas.copy()
+        df_tmp["_cnpj_norm"] = df_tmp["fornecedor_cnpj"].apply(_normalizar_cnpj_pj_alerta)
+        df_match = df_tmp[df_tmp["_cnpj_norm"].isin(sancoes_por_cnpj.keys())]
+
+        for cnpj_limpo, grupo in df_match.groupby("_cnpj_norm"):
+            cnpjs_alertados.add(cnpj_limpo)
+            sancoes_cnpj = sancoes_por_cnpj[cnpj_limpo]
+            cadastros = sorted({str(s.get("cadastro") or "").strip().upper() for s in sancoes_cnpj if s.get("cadastro")})
+            tipos_sancao = sorted({str(s.get("tipo_sancao") or "").strip() for s in sancoes_cnpj if s.get("tipo_sancao")})
+            orgaos = sorted(
+                {str(s.get("orgao_sancionador") or "").strip() for s in sancoes_cnpj if s.get("orgao_sancionador")}
+            )
+            vigencias = [
+                {
+                    "cadastro": str(s.get("cadastro") or "").strip().upper(),
+                    "data_inicio_sancao": str(s.get("data_inicio_sancao") or ""),
+                    "data_fim_sancao": str(s.get("data_fim_sancao") or ""),
+                    "vigente": bool(s.get("vigente", True)),
+                }
+                for s in sancoes_cnpj
+            ]
+            fonte_cgu = next(
+                (str(s.get("fonte_url") or "").strip() for s in sancoes_cnpj if str(s.get("fonte_url") or "").startswith("https://")),
+                f"https://portaldatransparencia.gov.br/sancoes/consulta?cpfCnpj={cnpj_limpo}",
+            )
+
+            grupo_ord = grupo.sort_values("valor", ascending=False)
+            topo = grupo_ord.iloc[0]
+            valor_total = float(grupo["valor"].astype(float).sum())
+            qtd_emendas = int(len(grupo))
+            fornecedor_nome = (
+                str(topo.get("fornecedor_nome") or "").strip()
+                or str(sancoes_cnpj[0].get("nome_sancionado") or "").strip()
+                or "Entidade favorecida"
+            )
+            ids_emendas = [str(x) for x in grupo_ord["id_emenda"].tolist()[:20]] if "id_emenda" in grupo_ord.columns else []
+            cts_match = contratos_por_cnpj.get(cnpj_limpo, [])
+            valor_contratos = sum(float(c.get("valor_contrato") or 0.0) for c in cts_match)
+
+            score = 92.0 + min(8.0, (len(cadastros) - 1) * 4.0 + (2.0 if valor_total >= 500000.0 else 0.0))
+            cnpj_fmt = _formatar_cnpj_legivel(cnpj_limpo)
+            cadastros_txt = "/".join(cadastros) if cadastros else "CEIS/CNEP/CEPIM"
+            justificativa = (
+                f"CNPJ favorecido ({cnpj_fmt} — {fornecedor_nome}) consta em cadastro oficial federal de "
+                f"sanção/impedimento da CGU ({cadastros_txt}), vinculado a {qtd_emendas} emenda(s) "
+                f"totalizando R$ {valor_total:,.2f} — recomenda-se verificar vigência, órgão sancionador e abrangência legal."
+            )
+
+            alertas.append(
+                _montar_registro_alerta(
+                    tipo="Registro em Cadastro Oficial de Sanções CGU",
+                    regra="sancao_cgu_ativa",
+                    pontuacao=score,
+                    parlamentar=str(topo.get("parlamentar") or "Múltiplos parlamentares"),
+                    municipio=str(topo.get("municipio") or "Santa Catarina"),
+                    codigo_ibge=str(topo.get("codigo_ibge") or ""),
+                    valor=valor_total,
+                    beneficiario=fornecedor_nome,
+                    fornecedor_cnpj=cnpj_limpo,
+                    justificativa=justificativa,
+                    dados_contexto={
+                        "cnpj": cnpj_limpo,
+                        "fornecedor_nome": fornecedor_nome,
+                        "cadastros": cadastros,
+                        "tipo_sancao": tipos_sancao,
+                        "orgao_sancionador": orgaos,
+                        "vigencia": vigencias,
+                        "quantidade_registros_cgu": len(sancoes_cnpj),
+                        "quantidade_emendas": qtd_emendas,
+                        "valor_total_emendas": round(valor_total, 2),
+                        "ids_emendas": ids_emendas,
+                        "quantidade_contratos_sigef": len(cts_match),
+                        "valor_total_contratos_sigef": round(valor_contratos, 2),
+                        "origem_cruzamento": "emendas_clean",
+                    },
+                    fonte_url=fonte_cgu,
+                )
+            )
+
+    # 2. Cruzamento complementar com contratos_estaduais para CNPJs ainda não alertados via emendas
+    for cnpj_limpo, cts_match in contratos_por_cnpj.items():
+        if cnpj_limpo in cnpjs_alertados:
+            continue
+        sancoes_cnpj = sancoes_por_cnpj[cnpj_limpo]
+        cadastros = sorted({str(s.get("cadastro") or "").strip().upper() for s in sancoes_cnpj if s.get("cadastro")})
+        tipos_sancao = sorted({str(s.get("tipo_sancao") or "").strip() for s in sancoes_cnpj if s.get("tipo_sancao")})
+        orgaos = sorted(
+            {str(s.get("orgao_sancionador") or "").strip() for s in sancoes_cnpj if s.get("orgao_sancionador")}
+        )
+        vigencias = [
+            {
+                "cadastro": str(s.get("cadastro") or "").strip().upper(),
+                "data_inicio_sancao": str(s.get("data_inicio_sancao") or ""),
+                "data_fim_sancao": str(s.get("data_fim_sancao") or ""),
+                "vigente": bool(s.get("vigente", True)),
+            }
+            for s in sancoes_cnpj
+        ]
+        fonte_cgu = next(
+            (str(s.get("fonte_url") or "").strip() for s in sancoes_cnpj if str(s.get("fonte_url") or "").startswith("https://")),
+            f"https://portaldatransparencia.gov.br/sancoes/consulta?cpfCnpj={cnpj_limpo}",
+        )
+
+        cts_ord = sorted(cts_match, key=lambda c: float(c.get("valor_contrato") or 0.0), reverse=True)
+        topo_ct = cts_ord[0]
+        valor_contratos = sum(float(c.get("valor_contrato") or 0.0) for c in cts_match)
+        fornecedor_nome = (
+            str(topo_ct.get("fornecedor_nome") or "").strip()
+            or str(sancoes_cnpj[0].get("nome_sancionado") or "").strip()
+            or "Fornecedor contratado"
+        )
+        score = 90.0 + min(8.0, (len(cadastros) - 1) * 4.0 + (2.0 if valor_contratos >= 500000.0 else 0.0))
+        cnpj_fmt = _formatar_cnpj_legivel(cnpj_limpo)
+        cadastros_txt = "/".join(cadastros) if cadastros else "CEIS/CNEP/CEPIM"
+        justificativa = (
+            f"CNPJ favorecido ({cnpj_fmt} — {fornecedor_nome}) consta em cadastro oficial federal de "
+            f"sanção/impedimento da CGU ({cadastros_txt}), com {len(cts_match)} contrato(s) estadual(is) "
+            f"totalizando R$ {valor_contratos:,.2f} — recomenda-se verificar vigência, órgão sancionador e abrangência legal."
+        )
+
+        alertas.append(
+            _montar_registro_alerta(
+                tipo="Registro em Cadastro Oficial de Sanções CGU",
+                regra="sancao_cgu_ativa",
+                pontuacao=score,
+                parlamentar="Executivo Estadual (SIGEF)",
+                municipio=str(topo_ct.get("municipio") or "Santa Catarina"),
+                codigo_ibge=str(topo_ct.get("codigo_ibge") or ""),
+                valor=valor_contratos,
+                beneficiario=fornecedor_nome,
+                fornecedor_cnpj=cnpj_limpo,
+                justificativa=justificativa,
+                dados_contexto={
+                    "cnpj": cnpj_limpo,
+                    "fornecedor_nome": fornecedor_nome,
+                    "cadastros": cadastros,
+                    "tipo_sancao": tipos_sancao,
+                    "orgao_sancionador": orgaos,
+                    "vigencia": vigencias,
+                    "quantidade_registros_cgu": len(sancoes_cnpj),
+                    "quantidade_emendas": 0,
+                    "valor_total_emendas": 0.0,
+                    "ids_emendas": [],
+                    "quantidade_contratos_sigef": len(cts_match),
+                    "valor_total_contratos_sigef": round(valor_contratos, 2),
+                    "origem_cruzamento": "contratos_estaduais",
+                },
+                fonte_url=fonte_cgu,
+            )
+        )
+
+    return alertas
+
+
 def executar_motor_anomalias(db_path: Path | str = DEFAULT_DB_PATH) -> list[dict[str, Any]]:
-    """Executa as regras estatísticas de anomalia (Triplo Desvio e Valor na Área Acima da Média + 1 STD),
+    """Executa as regras estatísticas de anomalia e o cruzamento oficial de sanções CGU (CEIS/CNEP/CEPIM),
     persiste na tabela alertas e retorna os alertas ordenados por pontuação de prioridade decrescente."""
     inicializar_schema(db_path=db_path)
     with conectar_banco(db_path=db_path) as conn:
         df_clean = pd.read_sql_query("SELECT * FROM emendas_clean", conn)
+        sancoes_ativas = carregar_sancoes_cgu(conn, apenas_vigentes=True)
+        tabelas = {
+            str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        }
+        df_contratos = (
+            pd.read_sql_query("SELECT * FROM contratos_estaduais", conn)
+            if "contratos_estaduais" in tabelas
+            else pd.DataFrame()
+        )
 
     todos_alertas: list[dict[str, Any]] = []
     regras = (
@@ -617,6 +842,14 @@ def executar_motor_anomalias(db_path: Path | str = DEFAULT_DB_PATH) -> list[dict
     )
     for funcao_regra in regras:
         todos_alertas.extend(funcao_regra(df_clean))
+
+    todos_alertas.extend(
+        regra_sancao_cgu_ativa(
+            df_clean,
+            sancoes_ativas=sancoes_ativas,
+            df_contratos=df_contratos,
+        )
+    )
 
     todos_alertas.sort(key=lambda item: item["pontuacao"], reverse=True)
 

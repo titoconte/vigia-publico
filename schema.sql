@@ -157,6 +157,20 @@ CREATE TABLE IF NOT EXISTS metadata_coleta (
     atualizado_em TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS sancoes_cgu (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cnpj TEXT NOT NULL,
+    cadastro TEXT NOT NULL,
+    nome_sancionado TEXT,
+    tipo_sancao TEXT,
+    orgao_sancionador TEXT,
+    data_inicio_sancao TEXT,
+    data_fim_sancao TEXT,
+    vigente INTEGER NOT NULL DEFAULT 1,
+    fonte_url TEXT NOT NULL,
+    atualizado_em TEXT NOT NULL
+);
+
 -- Índices obrigatórios nos campos de busca (parlamentar, município, CNPJ e pontuação)
 CREATE INDEX IF NOT EXISTS idx_emendas_parlamentar ON emendas_clean (parlamentar);
 CREATE INDEX IF NOT EXISTS idx_emendas_municipio ON emendas_clean (municipio_normalizado);
@@ -184,3 +198,6 @@ CREATE INDEX IF NOT EXISTS idx_cnpj_socios_nome_norm ON cnpj_socios (nome_socio_
 CREATE INDEX IF NOT EXISTS idx_contratos_cnpj ON contratos_estaduais (fornecedor_cnpj);
 CREATE INDEX IF NOT EXISTS idx_contratos_municipio ON contratos_estaduais (municipio);
 CREATE INDEX IF NOT EXISTS idx_contratos_ano ON contratos_estaduais (ano);
+
+CREATE INDEX IF NOT EXISTS idx_sancoes_cgu_cnpj ON sancoes_cgu (cnpj);
+CREATE INDEX IF NOT EXISTS idx_sancoes_cgu_cadastro ON sancoes_cgu (cadastro);
