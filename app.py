@@ -25,7 +25,7 @@ from cnpj_validator import (
     obter_link_consulta_oficial,
     sincronizar_cnpjs_emendas_no_cache,
 )
-from database import conectar_banco, resolver_caminho_sqlite
+from database import conectar_banco, obter_mapa_sancoes_cgu, obter_metadata_coleta, resolver_caminho_sqlite
 from conflict_detector import detectar_conflitos_servidores
 from contract_auditor import auditar_contratos_emendas
 from fund_tracker import check_fund_usage
@@ -62,12 +62,16 @@ def _carregar_dados_painel_cached(caminho_str: str, mtime: float) -> dict[str, p
             "SELECT * FROM agregados_municipio ORDER BY total_recebido DESC", conn
         )
     mapa_cnpjs = carregar_mapa_cnpjs_cache(caminho)
+    mapa_sancoes_cgu = obter_mapa_sancoes_cgu(caminho, apenas_vigentes=True)
+    metadata_sancoes_cgu = obter_metadata_coleta(caminho, dataset="sancoes_cgu")
     return {
         "alertas": df_alertas,
         "emendas": df_emendas,
         "parlamentares": df_parlamentares,
         "municipios": df_municipios,
         "mapa_cnpjs": mapa_cnpjs,
+        "mapa_sancoes_cgu": mapa_sancoes_cgu,
+        "metadata_sancoes_cgu": metadata_sancoes_cgu,
     }
 
 
@@ -925,11 +929,14 @@ def renderizar_pagina_painel_alertas(st: Any, dados: dict[str, pd.DataFrame]) ->
     """Renderiza a Página 1: Central de Alertas dedicada exclusivamente à triagem e auditoria dos novos alertas."""
     st.header("🚨 Central de Alertas — Triagem e Auditoria Cívica")
     st.caption(
-        "Aba dedicada exclusivamente à análise detalhada dos novos alertas estatísticos oficiais: "
-        "(1) Triplo Desvio simultâneo (Valor, Per Capita Municipal e Área Temática) e "
-        "(2) Valor na Área Temática acima da média setorial + 1 STD."
+        "Aba dedicada exclusivamente à análise detalhada dos alertas auditáveis oficiais: "
+        "(1) Triplo Desvio simultâneo (Valor, Per Capita Municipal e Área Temática), "
+        "(2) Valor na Área Temática acima da média setorial + 1 STD e "
+        "(3) Cruzamento objetivo com cadastros oficiais de sanções da CGU (CEIS/CNEP/CEPIM)."
     )
+    st.caption(formatar_selo_procedencia_cgu(dados.get("metadata_sancoes_cgu")))
     df_alertas = dados["alertas"]
+    mapa_sancoes_cgu = dados.get("mapa_sancoes_cgu") or {}
 
     # Indicadores globais da Central de Alertas
     if not df_alertas.empty:
@@ -1029,6 +1036,18 @@ def renderizar_pagina_painel_alertas(st: Any, dados: dict[str, pd.DataFrame]) ->
                 for anom in validacao_cnpj["anomalias_detectadas"]:
                     st.warning(f"⚠️ **Anomalia Cadastral ({anom['categoria'].replace('_', ' ').title()})**: {anom['descricao']}")
 
+            cnpj_limpo_alerta = limpar_cnpj(cnpj_forn)
+            info_cgu_alerta = mapa_sancoes_cgu.get(cnpj_limpo_alerta) if len(cnpj_limpo_alerta) == 14 else None
+            if info_cgu_alerta:
+                rotulo_cgu = info_cgu_alerta.get("rotulo_badge") or "CEIS/CNEP/CEPIM"
+                orgaos_cgu = ", ".join(info_cgu_alerta.get("orgaos_sancionadores") or []) or "Órgão não informado"
+                tipos_cgu = ", ".join(info_cgu_alerta.get("tipos_sancao") or []) or "Registro oficial CGU"
+                link_cgu = info_cgu_alerta.get("fonte_url") or "https://portaldatransparencia.gov.br/sancoes/consulta"
+                st.warning(
+                    f"⚠️ **Registro Oficial CGU ({rotulo_cgu})**: {tipos_cgu} (Órgão: {orgaos_cgu}). "
+                    f"Recomenda-se verificar vigência e abrangência legal na fonte oficial: [{link_cgu}]({link_cgu})"
+                )
+
             st.markdown(f"**Fonte Oficial:** [{alerta['fonte_url']}]({alerta['fonte_url']})")
             st.markdown(f"**Hash de Auditoria SHA-256:** `{alerta['hash_auditoria']}`")
 
@@ -1075,8 +1094,10 @@ def _renderizar_expander_cnaes(
 def renderizar_pagina_explorador_emendas(st: Any, dados: dict[str, Any]) -> None:
     """Renderiza a Página 2: Explorador de Emendas com separação de grupo de CNPJ e CNAEs recolhidos."""
     st.header("📊 Página 2 — Explorador de Emendas Parlamentares")
+    st.caption(formatar_selo_procedencia_cgu(dados.get("metadata_sancoes_cgu")))
     df_emendas = dados["emendas"]
     mapa_cnpjs = dados.get("mapa_cnpjs")
+    mapa_sancoes_cgu = dados.get("mapa_sancoes_cgu") or {}
 
     c_tipo, col1, c_grp, col2, col3, col4 = st.columns([1.1, 1.2, 1.2, 1.1, 1.1, 1.0])
     f_tipo_autor = c_tipo.selectbox(
@@ -1145,6 +1166,7 @@ def renderizar_pagina_explorador_emendas(st: Any, dados: dict[str, Any]) -> None
         f"{g_out_info['cnpjs_unicos']} CNPJs únicos • {g_out_info['quantidade_emendas']} emendas",
     )
 
+    df_exibicao_exp = anexar_coluna_sancoes_cgu(df_filtrado, mapa_sancoes_cgu)
     colunas_exibicao = [
         "id_emenda",
         "parlamentar",
@@ -1158,13 +1180,14 @@ def renderizar_pagina_explorador_emendas(st: Any, dados: dict[str, Any]) -> None
         "entidade_beneficiaria",
         "fornecedor_nome",
         "fornecedor_cnpj",
+        COLUNA_REGISTRO_CGU,
         "status_execucao",
         "data",
     ]
-    st.dataframe(
-        df_filtrado[[c for c in colunas_exibicao if c in df_filtrado.columns]],
-        use_container_width=True,
-        hide_index=True,
+    _renderizar_dataframe_com_pin(
+        st,
+        df_exibicao_exp[[c for c in colunas_exibicao if c in df_exibicao_exp.columns]],
+        ["id_emenda", "parlamentar"],
     )
 
     _renderizar_expander_cnaes(
@@ -1722,9 +1745,11 @@ def renderizar_pagina_fluxo_recursos(st: Any, dados: dict[str, pd.DataFrame]) ->
     st.header("🔄 Página 5 — Rastreabilidade & Fluxo de Recursos (TCE/SC & e-Sfinge)")
     st.caption(
         "Auditoria de ponta a ponta: verificação de planos de trabalho exigidos por medida cautelar do TCE/SC, "
-        "estágios de repasse financeiro, declarações no sistema e-Sfinge, conformidade de fornecedores (CNPJ) "
-        "e canais de transparência ativa municipal."
+        "estágios de repasse financeiro, declarações no sistema e-Sfinge, conformidade de fornecedores (CNPJ), "
+        "cadastros oficiais CGU (CEIS/CNEP/CEPIM) e canais de transparência ativa municipal."
     )
+    st.caption(formatar_selo_procedencia_cgu(dados.get("metadata_sancoes_cgu")))
+    mapa_sancoes_cgu = dados.get("mapa_sancoes_cgu") or {}
 
     df_mun = dados["municipios"]
     opcoes_mun = [f"{r['municipio']} ({r['codigo_ibge']})" for _, r in df_mun.iterrows()]
@@ -1779,6 +1804,16 @@ def renderizar_pagina_fluxo_recursos(st: Any, dados: dict[str, pd.DataFrame]) ->
             )
             with st.expander(titulo_expander):
                 st.markdown(f"**Beneficiário / Fornecedor Contratado:** `{em['fornecedor_nome']}` (CNPJ: `{em['fornecedor_cnpj']}`)")
+                badge_cgu_fluxo = formatar_badge_sancao_cgu(em.get("fornecedor_cnpj"), mapa_sancoes_cgu)
+                st.markdown(f"**{COLUNA_REGISTRO_CGU}:** `{badge_cgu_fluxo}`")
+                cnpj_fluxo_limpo = limpar_cnpj(str(em.get("fornecedor_cnpj") or ""))
+                info_cgu_fluxo = mapa_sancoes_cgu.get(cnpj_fluxo_limpo) if len(cnpj_fluxo_limpo) == 14 else None
+                if info_cgu_fluxo:
+                    link_cgu_fluxo = info_cgu_fluxo.get("fonte_url") or "https://portaldatransparencia.gov.br/sancoes/consulta"
+                    st.warning(
+                        f"⚠️ CNPJ consta em cadastro oficial da CGU ({info_cgu_fluxo.get('rotulo_badge')}) — "
+                        f"recomenda-se verificar vigência e abrangência legal em [{link_cgu_fluxo}]({link_cgu_fluxo})."
+                    )
                 st.markdown(
                     f"🔗 [Consultar Fornecedor no Gov.br]({em['cnpj_link_gov']}) | "
                     f"🔗 [Ver Emenda no TCE/SC]({em['tce_link']})"
@@ -1796,6 +1831,9 @@ def renderizar_pagina_fluxo_recursos(st: Any, dados: dict[str, pd.DataFrame]) ->
                         st.error(f"**{tag}**: {desc}")
     else:
         st.info("Nenhuma emenda registrada para este município na base de dados.")
+
+
+COLUNA_REGISTRO_CGU = "Registro CGU (CEIS/CNEP/CEPIM)"
 
 
 def formatar_selo_procedencia_base(metadata: dict[str, Any] | None, nome_base: str) -> str:
@@ -1818,6 +1856,89 @@ def formatar_selo_procedencia_base(metadata: dict[str, Any] | None, nome_base: s
         f"🟡 **Base de Referência Local ({nome_base})** — "
         f"Registros locais: `{total:,}` | Execute `python dados_sc_loader.py` com rede ativa para sincronizar o CKAN oficial."
     )
+
+
+def formatar_selo_procedencia_cgu(metadata: dict[str, Any] | None) -> str:
+    """Formata selo neutro de procedência da consulta oficial de sanções CGU (CEIS/CNEP/CEPIM)."""
+    meta = metadata or {}
+    origem = str(meta.get("origem") or "nao_consultado")
+    competencia = str(meta.get("competencia") or "não informada")
+    total = int(meta.get("total_registros") or 0)
+    atualizado = str(meta.get("atualizado_em") or "")[:10]
+
+    if origem == "oficial_cgu":
+        detalhes_atu = f" | Sincronizado em `{atualizado}`" if atualizado else ""
+        return (
+            f"🟢 **Base Oficial CGU (CEIS/CNEP/CEPIM)** — "
+            f"Competência: `{competencia}` | Registros PJ indexados: `{total:,}`{detalhes_atu}"
+        )
+    if origem == "offline_sem_chave":
+        return (
+            "🟡 **Base CGU (CEIS/CNEP/CEPIM) — Aguardando `CGU_API_KEY`** — "
+            "Configure a chave gratuita da API do Portal da Transparência em `.env` ou `st.secrets` "
+            "e execute `python cgu_sancoes_loader.py`."
+        )
+    return (
+        f"🟡 **Base CGU (CEIS/CNEP/CEPIM) — Modo Offline / Local** — "
+        f"Registros locais: `{total:,}` | Execute `python cgu_sancoes_loader.py` com rede ativa e `CGU_API_KEY`."
+    )
+
+
+def formatar_badge_sancao_cgu(
+    cnpj: Any,
+    mapa_sancoes_cgu: dict[str, dict[str, Any]] | None,
+) -> str:
+    """Retorna rótulo estritamente neutro indicando se o CNPJ (14 dígitos) possui registro vigente na CGU."""
+    cnpj_limpo = limpar_cnpj(str(cnpj or ""))
+    if len(cnpj_limpo) != 14 or not mapa_sancoes_cgu:
+        return "Sem registro vigente"
+    info = mapa_sancoes_cgu.get(cnpj_limpo)
+    if not info:
+        return "Sem registro vigente"
+    rotulo = str(info.get("rotulo_badge") or ", ".join(info.get("cadastros") or []) or "CGU").strip()
+    return f"⚠️ Consta em CGU ({rotulo})"
+
+
+def anexar_coluna_sancoes_cgu(
+    df: pd.DataFrame,
+    mapa_sancoes_cgu: dict[str, dict[str, Any]] | None,
+    *,
+    col_cnpj: str = "fornecedor_cnpj",
+    nome_coluna: str = COLUNA_REGISTRO_CGU,
+) -> pd.DataFrame:
+    """Adiciona coluna neutra de status em cadastros oficiais CGU (CEIS/CNEP/CEPIM) a um DataFrame sem mutar o original."""
+    df_out = df.copy()
+    if df_out.empty or col_cnpj not in df_out.columns:
+        df_out[nome_coluna] = pd.Series(dtype=str)
+        return df_out
+    df_out[nome_coluna] = [
+        formatar_badge_sancao_cgu(doc, mapa_sancoes_cgu) for doc in df_out[col_cnpj]
+    ]
+    return df_out
+
+
+def _construir_column_config_pinned(st_mod: Any, colunas_chave: list[str]) -> dict[str, Any] | None:
+    """Constrói column_config com colunas-chave congeladas (pinned=True) quando suportado pela versão do Streamlit."""
+    col_cfg_mod = getattr(st_mod, "column_config", None)
+    if col_cfg_mod is None or not hasattr(col_cfg_mod, "Column"):
+        return None
+    try:
+        return {col: col_cfg_mod.Column(pinned=True) for col in colunas_chave}
+    except TypeError:
+        return None
+
+
+def _renderizar_dataframe_com_pin(st_mod: Any, df: pd.DataFrame, colunas_pin: list[str]) -> None:
+    """Renderiza st.dataframe aplicando congelamento de colunas-chave de forma retrocompatível com mocks e versões antigas."""
+    colunas_validas = [c for c in colunas_pin if c in df.columns]
+    col_config = _construir_column_config_pinned(st_mod, colunas_validas) if colunas_validas else None
+    if col_config:
+        try:
+            st_mod.dataframe(df, use_container_width=True, hide_index=True, column_config=col_config)
+            return
+        except TypeError:
+            pass
+    st_mod.dataframe(df, use_container_width=True, hide_index=True)
 
 
 def renderizar_aba_conflito_interesses(st: Any, dados: dict[str, pd.DataFrame]) -> None:
@@ -1967,6 +2088,8 @@ def renderizar_aba_conformidade_contratos(st: Any, dados: dict[str, pd.DataFrame
 
     df_contratos_relatorio = auditar_contratos_emendas()
     st.caption(formatar_selo_procedencia_base(df_contratos_relatorio.get("metadata_coleta"), "Contratos SIGEF SC"))
+    st.caption(formatar_selo_procedencia_cgu(dados.get("metadata_sancoes_cgu")))
+    mapa_sancoes_cgu = dados.get("mapa_sancoes_cgu") or {}
     df_contratos = df_contratos_relatorio.get("contratos", pd.DataFrame())
 
     if df_contratos is None or df_contratos.empty:
@@ -2021,6 +2144,7 @@ def renderizar_aba_conformidade_contratos(st: Any, dados: dict[str, pd.DataFrame
             | df_filtrado["numero_contrato"].str.lower().str.contains(termo, na=False)
         ]
 
+    df_filtrado = anexar_coluna_sancoes_cgu(df_filtrado, mapa_sancoes_cgu)
     st.markdown(f"##### 📋 Contratos Auditados ({len(df_filtrado)})")
 
     cols_exibicao = [
@@ -2029,12 +2153,13 @@ def renderizar_aba_conformidade_contratos(st: Any, dados: dict[str, pd.DataFrame
         "municipio",
         "emenda_area",
         "fornecedor_nome",
+        COLUNA_REGISTRO_CGU,
         "valor_contrato",
         "emenda_valor",
         "status_conformidade",
     ]
     cols_presentes = [c for c in cols_exibicao if c in df_filtrado.columns]
-    st.dataframe(df_filtrado[cols_presentes], use_container_width=True, hide_index=True)
+    _renderizar_dataframe_com_pin(st, df_filtrado[cols_presentes], ["numero_contrato", "fornecedor_nome"])
 
     # Expansores de detalhes (limitado ao Top 50 para preservar velocidade de renderização)
     st.markdown("##### 🔎 Detalhamento da Análise Semântica dos Contratos")
@@ -2056,6 +2181,7 @@ def renderizar_aba_conformidade_contratos(st: Any, dados: dict[str, pd.DataFrame
                 st.write(f"**Número do Contrato:** `{row.get('numero_contrato')}`")
                 st.write(f"**Sistema de Origem:** `{row.get('sistema_origem', 'SIGEF')}`")
                 st.write(f"**Contratada / Fornecedor:** `{row.get('fornecedor_nome')}` (CNPJ: `{row.get('fornecedor_cnpj')}`)")
+                st.write(f"**{COLUNA_REGISTRO_CGU}:** `{row.get(COLUNA_REGISTRO_CGU, 'Sem registro vigente')}`")
                 st.write(f"**Valor Contratado:** R$ {float(row.get('valor_contrato', 0.0)):,.2f}")
                 st.write(f"**Vigência:** {row.get('data_inicio', '')} a {row.get('data_fim', '')}")
 
@@ -2146,7 +2272,7 @@ def executar_interface_streamlit() -> None:
             """
             <div style="text-align: right; margin-bottom: 4px;">
                 <span class="badge-status badge-cyan">
-                    TCE/SC • IBGE • RECEITA FEDERAL
+                    TCE/SC • IBGE • RECEITA FEDERAL • CGU
                 </span>
             </div>
             """,
@@ -2204,8 +2330,9 @@ def executar_interface_streamlit() -> None:
     st.markdown("---")
     st.caption(
         "🛡️ **Vigia Público SC** • Dados públicos oficiais: Tribunal de Contas de Santa Catarina (TCE/SC), "
-        "Instituto Brasileiro de Geografia e Estatística (IBGE), Portal de Dados Abertos SC e Receita Federal do Brasil. "
-        "Desenvolvido para transparência ativa, jornalismo investigativo e controle social."
+        "Instituto Brasileiro de Geografia e Estatística (IBGE), Portal de Dados Abertos SC, Receita Federal do Brasil "
+        "e Portal da Transparência CGU (CEIS/CNEP/CEPIM). "
+        "Desenvolvido para transparência ativa e controle social."
     )
 
 
