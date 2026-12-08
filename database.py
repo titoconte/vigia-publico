@@ -42,6 +42,43 @@ CREATE INDEX IF NOT EXISTS idx_sancoes_cgu_cnpj ON sancoes_cgu (cnpj);
 CREATE INDEX IF NOT EXISTS idx_sancoes_cgu_cadastro ON sancoes_cgu (cadastro);
 """
 
+SQL_MIGRACAO_CONTRATOS_PNCP = """
+CREATE TABLE IF NOT EXISTS metadata_coleta (
+    dataset TEXT PRIMARY KEY,
+    origem TEXT NOT NULL,
+    recurso_nome TEXT,
+    competencia TEXT,
+    fonte_url TEXT,
+    total_registros INTEGER DEFAULT 0,
+    atualizado_em TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS contratos_pncp (
+    numero_controle_pncp TEXT PRIMARY KEY,
+    numero_contrato TEXT NOT NULL,
+    ano INTEGER NOT NULL,
+    orgao_contratante TEXT NOT NULL,
+    cnpj_orgao TEXT,
+    esfera TEXT,
+    uf TEXT,
+    municipio TEXT,
+    codigo_ibge TEXT,
+    fornecedor_nome TEXT NOT NULL,
+    fornecedor_cnpj TEXT NOT NULL,
+    objeto_contrato TEXT NOT NULL,
+    valor_contrato REAL NOT NULL,
+    data_assinatura TEXT,
+    data_vigencia_inicio TEXT,
+    data_vigencia_fim TEXT,
+    fonte_url TEXT NOT NULL,
+    atualizado_em TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_contratos_pncp_cnpj ON contratos_pncp (fornecedor_cnpj);
+CREATE INDEX IF NOT EXISTS idx_contratos_pncp_ibge ON contratos_pncp (codigo_ibge);
+CREATE INDEX IF NOT EXISTS idx_contratos_pncp_ano ON contratos_pncp (ano);
+"""
+
 
 def _eh_sqlite_memoria(db_path: Path | str | None) -> bool:
     """Identifica se o destino SQLite representa um banco efêmero em memória (':memory:')."""
@@ -113,13 +150,23 @@ def garantir_tabela_sancoes_cgu(
         conn.commit()
 
 
+def garantir_tabela_contratos_pncp(
+    conn_ou_path: sqlite3.Connection | Path | str | None = None,
+) -> None:
+    """Garante de forma retrocompatível a existência da tabela contratos_pncp e seus índices no SQLite."""
+    with _usar_conexao(conn_ou_path) as conn:
+        conn.executescript(SQL_MIGRACAO_CONTRATOS_PNCP)
+        conn.commit()
+
+
 def inicializar_schema(db_path: Path | str | None = None, schema_path: Path | str = SCHEMA_FILE) -> Path:
-    """Executa o script schema.sql garantindo a criação de todas as tabelas, índices e migração CGU."""
+    """Executa o script schema.sql garantindo a criação de todas as tabelas, índices e migrações CGU/PNCP."""
     caminho_db = resolver_caminho_sqlite(db_path)
     sql_script = Path(schema_path).read_text(encoding="utf-8")
     with conectar_banco(caminho_db) as conn:
         conn.executescript(sql_script)
         conn.executescript(SQL_MIGRACAO_SANCOES_CGU)
+        conn.executescript(SQL_MIGRACAO_CONTRATOS_PNCP)
         conn.commit()
     return caminho_db
 
@@ -274,3 +321,74 @@ def obter_metadata_coleta(
         "total_registros": int(row["total_registros"] or 0),
         "atualizado_em": str(row["atualizado_em"] or ""),
     }
+
+
+def carregar_contratos_pncp(
+    conn_ou_path: sqlite3.Connection | Path | str | None = None,
+    *,
+    cnpj: str | None = None,
+    codigo_ibge: str | None = None,
+    ano: int | None = None,
+) -> list[dict[str, Any]]:
+    """Consulta contratos públicos do PNCP higienizados (somente PJ) com filtros opcionais por CNPJ, IBGE e ano."""
+    clausulas: list[str] = ["1=1"]
+    parametros: list[Any] = []
+
+    if cnpj is not None and str(cnpj).strip():
+        cnpj_valido = _normalizar_cnpj_filtro_pj(cnpj)
+        if not cnpj_valido:
+            return []
+        clausulas.append("fornecedor_cnpj = ?")
+        parametros.append(cnpj_valido)
+
+    if codigo_ibge is not None and str(codigo_ibge).strip():
+        clausulas.append("codigo_ibge = ?")
+        parametros.append(str(codigo_ibge).strip())
+
+    if ano is not None:
+        clausulas.append("ano = ?")
+        parametros.append(int(ano))
+
+    sql = f"""
+        SELECT
+            numero_controle_pncp, numero_contrato, ano, orgao_contratante, cnpj_orgao,
+            esfera, uf, municipio, codigo_ibge, fornecedor_nome, fornecedor_cnpj,
+            objeto_contrato, valor_contrato, data_assinatura, data_vigencia_inicio,
+            data_vigencia_fim, fonte_url, atualizado_em
+        FROM contratos_pncp
+        WHERE {' AND '.join(clausulas)}
+        ORDER BY valor_contrato DESC, ano DESC, numero_controle_pncp ASC
+    """
+
+    with _usar_conexao(conn_ou_path) as conn:
+        conn.executescript(SQL_MIGRACAO_CONTRATOS_PNCP)
+        linhas = conn.execute(sql, parametros).fetchall()
+
+    registros: list[dict[str, Any]] = []
+    for row in linhas:
+        cnpj_limpo = _normalizar_cnpj_filtro_pj(row["fornecedor_cnpj"])
+        if not cnpj_limpo:
+            continue
+        registros.append(
+            {
+                "numero_controle_pncp": str(row["numero_controle_pncp"]),
+                "numero_contrato": str(row["numero_contrato"] or ""),
+                "ano": int(row["ano"] or 0),
+                "orgao_contratante": str(row["orgao_contratante"] or ""),
+                "cnpj_orgao": str(row["cnpj_orgao"] or ""),
+                "esfera": str(row["esfera"] or ""),
+                "uf": str(row["uf"] or ""),
+                "municipio": str(row["municipio"] or ""),
+                "codigo_ibge": str(row["codigo_ibge"] or ""),
+                "fornecedor_nome": str(row["fornecedor_nome"] or ""),
+                "fornecedor_cnpj": cnpj_limpo,
+                "objeto_contrato": str(row["objeto_contrato"] or ""),
+                "valor_contrato": round(float(row["valor_contrato"] or 0.0), 2),
+                "data_assinatura": str(row["data_assinatura"] or ""),
+                "data_vigencia_inicio": str(row["data_vigencia_inicio"] or ""),
+                "data_vigencia_fim": str(row["data_vigencia_fim"] or ""),
+                "fonte_url": str(row["fonte_url"] or ""),
+                "atualizado_em": str(row["atualizado_em"] or ""),
+            }
+        )
+    return registros

@@ -16,6 +16,7 @@ from cgu_sancoes_loader import CGU_SWAGGER_URL, DATASET_SANCOES_CGU
 from collect_tce import executar_coleta_completa
 from dados_sc_loader import carregar_dados_abertos_sc
 from database import (
+    carregar_contratos_pncp,
     carregar_sancoes_cgu,
     conectar_banco,
     inicializar_schema,
@@ -24,6 +25,7 @@ from database import (
 )
 from enrich_cnpj import CADASTRO_REFERENCIA_CNPJ, enriquecer_lote_cnpjs
 from etl import executar_etl, normalizar_municipio
+from pncp_contratos_loader import DATASET_CONTRATOS_PNCP, PNCP_SWAGGER_URL
 
 AVISO_ETICO_API = (
     "Esta ferramenta não substitui a verificação documental nem a apuração oficial. "
@@ -366,6 +368,47 @@ def criar_app(db_path: Path | str | None = None) -> FastAPI:
             "total": len(sancoes),
             "metadata": metadata,
             "sancoes": sancoes,
+            "aviso_etico": AVISO_ETICO_API,
+        }
+
+    @app.get("/api/contratos-pncp", tags=["Contratos PNCP"])
+    def listar_contratos_pncp(
+        cnpj: str | None = Query(
+            default=None,
+            description="Filtra por CNPJ do fornecedor (14 dígitos, apenas Pessoa Jurídica; CPFs são rejeitados por LGPD)",
+        ),
+        codigo_ibge: str | None = Query(
+            default=None,
+            description="Filtra pelo código IBGE de 7 dígitos do município contratante",
+        ),
+        ano: int | None = Query(
+            default=None,
+            ge=2000,
+            le=2100,
+            description="Filtra pelo ano do contrato publicado no PNCP",
+        ),
+    ) -> dict[str, Any]:
+        """Retorna contratos municipais e estaduais coletados via API pública do PNCP vinculados a CNPJs monitorados."""
+        caminho = garantir_dados_iniciais(db_path)
+        contratos = carregar_contratos_pncp(
+            caminho,
+            cnpj=cnpj,
+            codigo_ibge=codigo_ibge,
+            ano=ano,
+        )
+        metadata = obter_metadata_coleta(caminho, dataset=DATASET_CONTRATOS_PNCP) or {
+            "dataset": DATASET_CONTRATOS_PNCP,
+            "origem": "nao_consultado",
+            "recurso_nome": "PNCP API Pública de Consulta (/v1/contratos)",
+            "competencia": "",
+            "fonte_url": PNCP_SWAGGER_URL,
+            "total_registros": len(contratos),
+            "atualizado_em": "",
+        }
+        return {
+            "total": len(contratos),
+            "metadata": metadata,
+            "contratos": contratos,
             "aviso_etico": AVISO_ETICO_API,
         }
 

@@ -20,6 +20,7 @@ from dados_sc_loader import carregar_dados_abertos_sc
 from database import DEFAULT_DB_PATH
 from enrich_cnpj import DEFAULT_ENRICHED_DIR, enriquecer_lote_cnpjs
 from etl import DEFAULT_CLEAN_DIR, executar_etl
+from pncp_contratos_loader import carregar_contratos_pncp_no_banco
 
 DEFAULT_RELATORIO_HTML = Path("data/clean/relatorio_semanal_top10.html")
 
@@ -142,6 +143,10 @@ def executar_ciclo_semanal(
         sancoes_cgu = carregar_sancoes_cgu_no_banco(db_path=db_path, usar_rede=usar_rede)
     except Exception:
         sancoes_cgu = {"status": "erro_nao_bloqueante", "total_sancoes": 0, "total_vigentes": 0}
+    try:
+        contratos_pncp = carregar_contratos_pncp_no_banco(db_path=db_path, usar_rede=usar_rede)
+    except Exception:
+        contratos_pncp = {"status": "erro_nao_bloqueante", "total_contratos": 0}
     alertas = executar_motor_anomalias(db_path=db_path)
 
     top_10 = alertas[:10]
@@ -164,6 +169,7 @@ def executar_ciclo_semanal(
         "email_enviado": email_enviado,
         "dados_abertos_sc": dados_abertos_sc,
         "sancoes_cgu": sancoes_cgu,
+        "contratos_pncp": contratos_pncp,
     }
 
 
