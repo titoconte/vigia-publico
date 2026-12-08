@@ -4,4 +4,4 @@ Histórico de rodadas semanais do subagente `civictech-research-radar` (toda **s
 
 | Data | Relatório | Destaques (Melhorias & Fomento) | Handoff `po-orchestrator` | Espelho Obsidian |
 | :--- | :--- | :--- | :--- | :--- |
-| *(Aguardando primeira rodada — segunda-feira às 13h12)* | — | — | — | `Vigia-Publico\02-Pesquisas\` |
+| `2026-12-08` | [2026-12-08-civictech-radar.md](2026-12-08-civictech-radar.md) | Benchmark global (OCDS/OpenTender/Red Flags/OKBR), APIs CGU (CEIS/CNEP/CEPIM) + PNCP e fomento (AWS Open Data, FAPESC/FINEP, Mozilla, Prêmio Abramo) | [Plano PO US-024 (CONCLUÍDO)](../../plans/2026-12-08-plano-po-sancoes-cgu-ceis-cnep-cepim.md) | `Vigia-Publico\02-Pesquisas\2026-12-08-civictech-radar.md` |

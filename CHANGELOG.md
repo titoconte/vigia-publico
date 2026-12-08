@@ -3,6 +3,15 @@
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/).
 
+## [1.5.0] - 2026-12-08
+
+### 🚀 Novas Funcionalidades (US-024 — Sanções CGU & SQLite WAL)
+- **`[schema.sql]` e `[database.py]`**: Criação da tabela `sancoes_cgu` (com índices `idx_sancoes_cgu_cnpj` e `idx_sancoes_cgu_cadastro`), migração retrocompatível automática (`garantir_tabela_sancoes_cgu`), helpers PJ-only (`carregar_sancoes_cgu`, `obter_mapa_sancoes_cgu`, `obter_metadata_coleta`) e ativação segura de **SQLite WAL** (`PRAGMA journal_mode=WAL` + `busy_timeout=5000`) para leitura/escrita concorrente.
+- **`[cgu_sancoes_loader.py]`**: Novo coletor oficial da API REST do Portal da Transparência do Governo Federal (`CEIS`, `CNEP` e `CEPIM` via header `chave-api-dados` lido de `CGU_API_KEY`), com rejeição estrita de CPFs de 11 dígitos (somente CNPJs de 14 dígitos — LGPD), registro de procedência em `metadata_coleta` e fallback offline determinístico sob `PYTEST_CURRENT_TEST`, `VIGIA_USAR_REDE=0` ou ausência de chave.
+- **`[anomalies.py]`, `[etl.py]`, `[scheduler.py]` e `[main.py]`**: Nova regra auditável neutra `sancao_cgu_ativa` cruzando CNPJs de `emendas_clean` e `contratos_estaduais` contra registros vigentes da CGU (com `fonte_url` oficial e `hash_auditoria` SHA-256), integração não-bloqueante no ETL/scheduler e novo endpoint FastAPI `GET /api/sancoes-cgu`.
+- **`[app.py]`**: Exibição de selo transparente de procedência CGU (`metadata_coleta`) e rótulo estritamente neutro `Registro CGU (CEIS/CNEP/CEPIM)` nas Abas 1 (Central de Alertas), 2 (Explorador de Emendas), 5 (Rastreabilidade & Fluxo de Recursos) e 7 (Conformidade de Contratos SIGEF), com congelamento seguro de colunas-chave (`pinned=True`) quando suportado pela versão do Streamlit.
+- **`[tests/test_cgu_sancoes.py]` e `[tests/test_frontend_helpers.py]`**: Cobertura automatizada 100% offline validando SQLite WAL, migração, descarte de CPFs, mocks de CEIS/CNEP/CEPIM, fallback sem chave, regra neutra `sancao_cgu_ativa`, endpoint `/api/sancoes-cgu` e helpers/renderização do frontend.
+
 ## [1.4.1] - 2026-12-08
 
 ### 🏗️ Evolução do Radar Civic-Tech Global, Fomento & Agendamento

@@ -1099,6 +1099,111 @@ def test_formatar_selo_procedencia_base_oficial_e_referencia() -> None:
     assert "dados_sc_loader.py" in selo_ref
 
 
+def test_helpers_selo_e_badge_sancoes_cgu() -> None:
+    """Valida selos neutros de procedência e coluna CGU (CEIS/CNEP/CEPIM) rejeitando CPFs."""
+    from app import (
+        COLUNA_REGISTRO_CGU,
+        anexar_coluna_sancoes_cgu,
+        formatar_badge_sancao_cgu,
+        formatar_selo_procedencia_cgu,
+    )
+
+    selo_of = formatar_selo_procedencia_cgu(
+        {
+            "origem": "oficial_cgu",
+            "competencia": "2026-12-08",
+            "total_registros": 5,
+            "atualizado_em": "2026-12-08T12:00:00Z",
+        }
+    )
+    assert "Base Oficial CGU (CEIS/CNEP/CEPIM)" in selo_of
+    assert "2026-12-08" in selo_of
+
+    selo_sem_chave = formatar_selo_procedencia_cgu({"origem": "offline_sem_chave", "total_registros": 0})
+    assert "CGU_API_KEY" in selo_sem_chave
+
+    selo_offline = formatar_selo_procedencia_cgu(None)
+    assert "Modo Offline / Local" in selo_offline
+
+    mapa = {
+        "12345678000199": {
+            "cadastros": ["CEIS", "CEPIM"],
+            "rotulo_badge": "CEIS, CEPIM",
+            "fonte_url": "https://portaldatransparencia.gov.br/sancoes/consulta?cpfCnpj=12345678000199",
+        }
+    }
+    assert formatar_badge_sancao_cgu("12.345.678/0001-99", mapa) == "⚠️ Consta em CGU (CEIS, CEPIM)"
+    assert formatar_badge_sancao_cgu("99888777000166", mapa) == "Sem registro vigente"
+    assert formatar_badge_sancao_cgu("123.456.789-01", mapa) == "Sem registro vigente"
+
+    df_in = pd.DataFrame(
+        [
+            {"fornecedor_cnpj": "12.345.678/0001-99", "valor": 100.0},
+            {"fornecedor_cnpj": "99888777000166", "valor": 200.0},
+        ]
+    )
+    df_out = anexar_coluna_sancoes_cgu(df_in, mapa)
+    assert COLUNA_REGISTRO_CGU not in df_in.columns
+    assert list(df_out[COLUNA_REGISTRO_CGU]) == ["⚠️ Consta em CGU (CEIS, CEPIM)", "Sem registro vigente"]
+
+
+def test_renderizar_aba_conformidade_contratos_exibe_coluna_cgu(monkeypatch) -> None:
+    """Confirma que a Aba 7 exibe a coluna neutra de registro CGU e o selo de procedência."""
+    import app
+
+    st_mock = _FakeStreamlitRenderer()
+    df_fake = pd.DataFrame(
+        [
+            {
+                "numero_contrato": "CT-2026-999",
+                "sistema_origem": "SIGEF",
+                "municipio": "Joinville",
+                "emenda_area": "Saúde",
+                "fornecedor_nome": "EMPRESA TESTE CGU LTDA",
+                "fornecedor_cnpj": "12345678000199",
+                "valor_contrato": 250000.0,
+                "emenda_valor": 200000.0,
+                "status_conformidade": "aderente",
+                "justificativa_auditoria": "Objeto compatível",
+                "termos_discrepantes": [],
+                "objeto": "Aquisição de insumos hospitalares",
+            }
+        ]
+    )
+    monkeypatch.setattr(
+        app,
+        "auditar_contratos_emendas",
+        lambda *args, **kwargs: {
+            "contratos": df_fake,
+            "total_contratos": 1,
+            "inconsistentes": 0,
+            "aderentes": 1,
+            "valor_total_contratos": 250000.0,
+        },
+    )
+    dados_mock = {
+        "mapa_sancoes_cgu": {
+            "12345678000199": {
+                "cadastros": ["CEIS"],
+                "rotulo_badge": "CEIS",
+                "fonte_url": "https://portaldatransparencia.gov.br/sancoes/consulta?cpfCnpj=12345678000199",
+            }
+        },
+        "metadata_sancoes_cgu": {
+            "origem": "oficial_cgu",
+            "competencia": "2026-12-08",
+            "total_registros": 1,
+            "atualizado_em": "2026-12-08T12:00:00Z",
+        },
+    }
+
+    app.renderizar_aba_conformidade_contratos(st_mock, dados_mock)
+    assert len(st_mock.dataframes) == 1
+    df_render = st_mock.dataframes[0]
+    assert app.COLUNA_REGISTRO_CGU in df_render.columns
+    assert df_render.iloc[0][app.COLUNA_REGISTRO_CGU] == "⚠️ Consta em CGU (CEIS)"
+
+
 
 
 

@@ -12,9 +12,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from anomalies import executar_motor_anomalias
+from cgu_sancoes_loader import CGU_SWAGGER_URL, DATASET_SANCOES_CGU
 from collect_tce import executar_coleta_completa
 from dados_sc_loader import carregar_dados_abertos_sc
-from database import conectar_banco, inicializar_schema, resolver_caminho_sqlite
+from database import (
+    carregar_sancoes_cgu,
+    conectar_banco,
+    inicializar_schema,
+    obter_metadata_coleta,
+    resolver_caminho_sqlite,
+)
 from enrich_cnpj import CADASTRO_REFERENCIA_CNPJ, enriquecer_lote_cnpjs
 from etl import executar_etl, normalizar_municipio
 
@@ -322,6 +329,45 @@ def criar_app(db_path: Path | str | None = None) -> FastAPI:
             "criado_em": agora,
         }
         return resultado
+
+    @app.get("/api/sancoes-cgu", tags=["Sanções CGU"])
+    def listar_sancoes_cgu(
+        cnpj: str | None = Query(
+            default=None,
+            description="Filtra por CNPJ (14 dígitos, apenas Pessoa Jurídica; CPFs são rejeitados por LGPD)",
+        ),
+        cadastro: str | None = Query(
+            default=None,
+            description="Filtra pelo cadastro oficial federal CGU: CEIS, CNEP ou CEPIM",
+        ),
+        apenas_vigentes: bool = Query(
+            default=False,
+            description="Quando verdadeiro, retorna apenas registros de sanção vigentes",
+        ),
+    ) -> dict[str, Any]:
+        """Retorna registros oficiais de sanções da CGU (CEIS/CNEP/CEPIM) vinculados a CNPJs monitorados."""
+        caminho = garantir_dados_iniciais(db_path)
+        sancoes = carregar_sancoes_cgu(
+            caminho,
+            cnpj=cnpj,
+            cadastro=cadastro,
+            apenas_vigentes=apenas_vigentes,
+        )
+        metadata = obter_metadata_coleta(caminho, dataset=DATASET_SANCOES_CGU) or {
+            "dataset": DATASET_SANCOES_CGU,
+            "origem": "nao_consultado",
+            "recurso_nome": "Portal da Transparência CGU (CEIS/CNEP/CEPIM)",
+            "competencia": "",
+            "fonte_url": CGU_SWAGGER_URL,
+            "total_registros": len(sancoes),
+            "atualizado_em": "",
+        }
+        return {
+            "total": len(sancoes),
+            "metadata": metadata,
+            "sancoes": sancoes,
+            "aviso_etico": AVISO_ETICO_API,
+        }
 
     return app
 

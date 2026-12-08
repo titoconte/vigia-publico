@@ -14,6 +14,7 @@ from typing import Any
 import pandas as pd
 
 from anomalies import executar_motor_anomalias
+from cgu_sancoes_loader import carregar_sancoes_cgu_no_banco
 from collect_tce import DEFAULT_RAW_DIR, executar_coleta_completa
 from dados_sc_loader import carregar_dados_abertos_sc
 from database import DEFAULT_DB_PATH
@@ -118,7 +119,7 @@ def executar_ciclo_semanal(
     enviar_email: bool = True,
     usar_rede: bool | None = None,
 ) -> dict[str, Any]:
-    """Executa o pipeline semanal completo (Coleta -> ETL -> Motor de Anomalias -> Relatório Top 10 HTML -> E-mail)."""
+    """Executa o pipeline semanal completo (Coleta -> ETL -> Dados SC/CGU -> Motor de Anomalias -> Relatório Top 10 HTML -> E-mail)."""
     res_coleta = executar_coleta_completa(raw_dir=raw_dir, usar_rede=usar_rede)
     df_emendas = pd.read_csv(res_coleta["emendas_csv"], dtype={"fornecedor_cnpj": str})
     cnpjs = df_emendas["fornecedor_cnpj"].dropna().astype(str).unique().tolist()
@@ -130,7 +131,6 @@ def executar_ciclo_semanal(
         db_path=db_path,
         usar_rede=usar_rede,
     )
-    alertas = executar_motor_anomalias(db_path=db_path)
     dados_abertos_sc = carregar_dados_abertos_sc(
         db_path=db_path,
         csv_servidores=Path(raw_dir) / "servidores_sc.csv",
@@ -138,6 +138,11 @@ def executar_ciclo_semanal(
         enriched_dir=enriched_dir,
         usar_rede=usar_rede,
     )
+    try:
+        sancoes_cgu = carregar_sancoes_cgu_no_banco(db_path=db_path, usar_rede=usar_rede)
+    except Exception:
+        sancoes_cgu = {"status": "erro_nao_bloqueante", "total_sancoes": 0, "total_vigentes": 0}
+    alertas = executar_motor_anomalias(db_path=db_path)
 
     top_10 = alertas[:10]
     html_relatorio = gerar_relatorio_html_top10(top_10)
@@ -158,6 +163,7 @@ def executar_ciclo_semanal(
         "relatorio_html_path": str(caminho_html),
         "email_enviado": email_enviado,
         "dados_abertos_sc": dados_abertos_sc,
+        "sancoes_cgu": sancoes_cgu,
     }
 
 

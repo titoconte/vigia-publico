@@ -15,6 +15,7 @@ A ferramenta automatiza o cruzamento de múltiplas fontes públicas oficiais em 
 2. **IBGE (API de Agregados `6579`)** (estimativa populacional oficial dos **295 municípios catarinenses** para cálculo exato do valor *per capita*).
 3. **Portal de Dados Abertos SC (CKAN / SEF)** (despesas orçamentárias estaduais e transferências voluntárias).
 4. **Receita Federal / BrasilAPI + MinhaReceita + CNPJ.ws** (data real de abertura do CNPJ, natureza jurídica CONCLA, capital social, CNAE principal e CNAEs secundários, UF de sede e quadro societário).
+5. **Portal da Transparência do Governo Federal / CGU (`CEIS`, `CNEP` e `CEPIM`)** (cruzamento estritamente PJ — somente CNPJs de 14 dígitos, sem CPFs — contra cadastros oficiais federais de empresas inidôneas/suspensas, punidas pela Lei Anticorrupção e OSCs impedidas, via `cgu_sancoes_loader.py` com `CGU_API_KEY` opcional e fallback offline determinístico).
 
 ---
 
@@ -28,7 +29,7 @@ Este projeto segue diretrizes éticas estritas em todas as suas camadas (banco d
 
 ---
 
-## 🧠 Motor de Anomalias (7 Regras Auditáveis)
+## 🧠 Motor de Anomalias (8 Regras Auditáveis)
 
 Cada regra em [`anomalies.py`](file:///C:/Users/titoc/OneDrive/Documentos/vigia-publico/anomalies.py) atribui uma pontuação objetiva de **0 a 100** e uma justificativa textual:
 
@@ -39,6 +40,7 @@ Cada regra em [`anomalies.py`](file:///C:/Users/titoc/OneDrive/Documentos/vigia-
 5. **Beneficiário Recém-Criado (`REGRA_5_CNPJ_RECEM_CRIADO_12M`)**: Entidade beneficiária ou fornecedor com CNPJ aberto há **menos de 12 meses** da data da emenda.
 6. **Capital Social Baixo (`REGRA_6_CAPITAL_SOCIAL_BAIXO`)**: Empresa fornecedora com **capital social < R$ 10.000** recebendo emenda de alto valor.
 7. **Discrepância Geográfica (`REGRA_7_DISCREPANCIA_GEOGRAFICA_UF`)**: Fornecedor sediado em **outro estado (UF ≠ SC)** recebendo recursos destinados a município catarinense.
+8. **Registro Oficial em Sanções CGU (`sancao_cgu_ativa`)**: CNPJ favorecido por emenda ou contratado no SIGEF constante em cadastro oficial federal vigente da CGU (**CEIS**, **CNEP** ou **CEPIM**) — com linguagem neutra, memória de cálculo JSON, `fonte_url` oficial e `hash_auditoria` SHA-256.
 
 ---
 
@@ -68,11 +70,14 @@ python enrich_cnpj.py
 # 3. Normaliza municípios, calcula per capita e gera tabelas limpas/agregadas no banco
 python etl.py
 
-# 4. Executa as 7 regras do motor de anomalias e popula a tabela de alertas
+# 4. Executa as regras do motor de anomalias (incluindo sanções CGU) e popula a tabela de alertas
 python anomalies.py
 
 # 5. Baixa e indexa os datasets oficiais CKAN SC (Servidores Ativos e Contratos SIGEF)
 python dados_sc_loader.py
+
+# 6. (Opcional com CGU_API_KEY no .env) Sincroniza sanções oficiais CGU (CEIS/CNEP/CEPIM) somente para CNPJs (PJ)
+python cgu_sancoes_loader.py
 ```
 
 ### 4. Iniciar a API FastAPI (Backend + Swagger)
@@ -87,14 +92,15 @@ uvicorn main:app --reload --port 8000
   - `GET /api/alertas/{id}` — Detalhe de um alerta com justificativa e dados de contexto
   - `GET /api/municipios/{codigo}` — Perfil do município (população, total recebido, per capita, emendas, alertas)
   - `POST /api/alertas/{id}/feedback` — Usuário marca alerta como `"útil"` ou `"falso positivo"`
+  - `GET /api/sancoes-cgu` — Consulta registros oficiais CGU (CEIS/CNEP/CEPIM) por `cnpj` (apenas PJ), `cadastro` e `apenas_vigentes`, com `metadata` de procedência e aviso ético
 
 ### 5. Iniciar o Frontend (Streamlit — 7 Abas + Login Seguro)
 ```bash
 streamlit run app.py
 ```
 O painel abrirá em `http://localhost:8501` protegido por tela de autenticação via cofre `st.secrets` / variáveis de ambiente (`auth.py`) e menu horizontal com **7 abas** em Dark Mode:
-1. **🚨 1. Central de Alertas** (ordenado por pontuação, filtros por tipo de autor/bancada/município/regra, memória de cálculo JSON e botões de feedback `"Útil"` / `"Falso Positivo"`)
-2. **📊 2. Explorador de Emendas** (filtros por autor, município, área e grupo de CNPJ — *CNPJs de Municípios* vs. *Outros CNPJs* —, métricas comparativas, gráficos por grupo e seção expansível de CNAEs principal e secundários)
+1. **🚨 1. Central de Alertas** (ordenado por pontuação, filtros por tipo de autor/bancada/município/regra, alertas `sancao_cgu_ativa`, selo de procedência CGU, memória de cálculo JSON e botões de feedback `"Útil"` / `"Falso Positivo"`)
+2. **📊 2. Explorador de Emendas** (filtros por autor, município, área e grupo de CNPJ — *CNPJs de Municípios* vs. *Outros CNPJs* —, coluna neutra `Registro CGU (CEIS/CNEP/CEPIM)`, métricas comparativas, gráficos por grupo e seção expansível de CNAEs principal e secundários)
 3. **🏛️ 3. Perfil do Parlamentar** (totais por fase orçamentária, separação entre CNPJs de Municípios e Outros CNPJs, gráfico por município/CPF-CNPJ, seção expansível de CNAEs dos favorecidos e alertas associados)
 4. **🏙️ 4. Perfil do Município** (população IBGE, macrorregião, total recebido, valor *per capita*, separação de favorecidos e filtro direto na tabela de emendas destinadas ao município entre *CNPJs de Municípios* e *Outros CNPJs*, consulta expansível de CNAEs e alertas)
 5. **🔍 5. Rastreabilidade & Fluxo de Recursos (TCE/SC)** (acompanhamento do ciclo orçamentário Empenhado → Liquidado → Pago com integração TCE/SC e e-Sfinge)
